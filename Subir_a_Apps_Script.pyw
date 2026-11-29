@@ -2836,7 +2836,7 @@ class App:
         tk.Label(_bl, text="LUMIO", font=("Segoe UI", 24, "bold"), bg=BG, fg="#0e7490").pack(anchor="w")
         tk.Label(_bl, text="Control de luces, entradas y sensores con ESP32 · desde tu celular", font=("Segoe UI", 9),
                  bg=BG, fg="#7f8c8d").pack(anchor="w")
-        tk.Label(cab, text="v38", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
+        tk.Label(cab, text="v39", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
         tk.Frame(self.v, bg="#2980b9", height=2).grid(row=0, column=0, columnspan=2, sticky="sew", padx=12)
         tk.Label(self.v, text="Hacé los pasos ① y ②; después usá ⚡ HACER TODO. Cada paso se habilita cuando el anterior terminó.",
                  font=("Segoe UI", 9), bg=BG, fg="#7f8c8d").grid(row=1, column=0, columnspan=2, pady=(0, 2))
@@ -4282,6 +4282,10 @@ class App:
         def tipo_actual():
             return ETQ_A_TIPO.get(v_tipo.get(), "LDR")
 
+        def pista_unidad(r):
+            tk.Label(fp, text="Texto que se ve junto al número (opcional): bar, psi, °C, %, m…",
+                     bg="#f8f9fa", fg="#7f8c8d", font=("Segoe UI", 8)).grid(row=r, column=2, sticky="w", padx=4)
+
         def armar_params(*_):
             for h in fp.winfo_children():
                 h.destroy()
@@ -4302,6 +4306,7 @@ class App:
                         ttk.Combobox(fp, textvariable=v_par[k], values=["0x48", "0x49", "0x4A", "0x4B"], state="readonly", width=8).grid(row=r, column=1, sticky="w", padx=6)
                     elif k == "unidad":
                         ttk.Combobox(fp, textvariable=v_par[k], values=UNIDADES_PRESION + ["°C", "%", "mm", "m"], width=8).grid(row=r, column=1, sticky="w", padx=6)
+                        pista_unidad(r)
                     else:
                         tk.Entry(fp, textvariable=v_par[k], width=9).grid(row=r, column=1, sticky="w", padx=6)
                     r += 1
@@ -4318,6 +4323,8 @@ class App:
                         ttk.Combobox(fp, textvariable=v_par[k], values=UNIDADES_PRESION, width=8).grid(row=r, column=1, sticky="w", padx=6)
                     else:
                         tk.Entry(fp, textvariable=v_par[k], width=9).grid(row=r, column=1, sticky="w", padx=6)
+                    if k == "unidad":
+                        pista_unidad(r)
                     r += 1
                 for txt, k in (("Tensión mínima del sensor (V)", "v0"), ("Tensión máxima del sensor (V)", "v1"),
                                ("Divisor de tensión (1 = sin divisor)", "factor"), ("Decimales", "dec")):
