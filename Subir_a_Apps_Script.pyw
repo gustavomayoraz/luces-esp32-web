@@ -2240,14 +2240,14 @@ def _lectura_ma420(x, nombre, usados):
 
 
 def _promedio(x, nombre):
-    """Cantidad de lecturas que se promedian (1 = sin promediar). Se lee 10 veces por segundo: 50 = unos 5 segundos."""
+    """Cantidad de lecturas que se promedian (1 = sin promediar). Se lee 10 veces por segundo: 100 = unos 10 segundos."""
     crudo = str(x.get("prom", "")).strip().replace(",", ".")
     try:
         v = float(crudo) if crudo else 5.0
     except ValueError:
         v = None
-    if v is None or v != int(v) or not 1 <= v <= 50:
-        raise ValueError(f"Sensor «{nombre}»: el promedio tiene que ser un número entero de 1 a 50 (1 = sin promediar).")
+    if v is None or v != int(v) or not 1 <= v <= 100:
+        raise ValueError(f"Sensor «{nombre}»: el promedio tiene que ser un número entero de 1 a 100 (1 = sin promediar).")
     return int(v)
 
 
@@ -2849,7 +2849,7 @@ class App:
         tk.Label(_bl, text="LUMIO", font=("Segoe UI", 24, "bold"), bg=BG, fg="#0e7490").pack(anchor="w")
         tk.Label(_bl, text="Control de luces, entradas y sensores con ESP32 · desde tu celular", font=("Segoe UI", 9),
                  bg=BG, fg="#7f8c8d").pack(anchor="w")
-        tk.Label(cab, text="v41", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
+        tk.Label(cab, text="v42", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
         tk.Frame(self.v, bg="#2980b9", height=2).grid(row=0, column=0, columnspan=2, sticky="sew", padx=12)
         tk.Label(self.v, text="Hacé los pasos ① y ②; después usá ⚡ HACER TODO. Cada paso se habilita cuando el anterior terminó.",
                  font=("Segoe UI", 9), bg=BG, fg="#7f8c8d").grid(row=1, column=0, columnspan=2, pady=(0, 2))
@@ -4304,7 +4304,7 @@ class App:
         def fila_prom(r):
             tk.Label(fp, text="Promedio (lecturas)", bg="#f8f9fa", font=fuente).grid(row=r, column=0, sticky="w", pady=1)
             tk.Entry(fp, textvariable=v_par["prom"], width=9).grid(row=r, column=1, sticky="w", padx=6)
-            tk.Label(fp, text="1 a 50. Más alto = número más estable pero tarda más en reaccionar (se lee 10 veces por segundo: 10 ≈ 1 s). Normal: 5 a 20.",
+            tk.Label(fp, text="1 a 100. Más alto = número más estable pero tarda más en reaccionar (se lee 10 veces por segundo: 10 ≈ 1 s, 100 ≈ 10 s). Normal: 5 a 50.",
                      bg="#f8f9fa", fg="#7f8c8d", font=("Segoe UI", 8), wraplength=300, justify="left").grid(row=r + 1, column=0, columnspan=3, sticky="w", pady=(0, 2))
 
         def armar_params(*_):
