@@ -2849,7 +2849,7 @@ class App:
         tk.Label(_bl, text="LUMIO", font=("Segoe UI", 24, "bold"), bg=BG, fg="#0e7490").pack(anchor="w")
         tk.Label(_bl, text="Control de luces, entradas y sensores con ESP32 · desde tu celular", font=("Segoe UI", 9),
                  bg=BG, fg="#7f8c8d").pack(anchor="w")
-        tk.Label(cab, text="v44", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
+        tk.Label(cab, text="v45", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
         tk.Frame(self.v, bg="#2980b9", height=2).grid(row=0, column=0, columnspan=2, sticky="sew", padx=12)
         tk.Label(self.v, text="Hacé los pasos ① y ②; después usá ⚡ HACER TODO. Cada paso se habilita cuando el anterior terminó.",
                  font=("Segoe UI", 9), bg=BG, fg="#7f8c8d").grid(row=1, column=0, columnspan=2, pady=(0, 2))
@@ -2991,13 +2991,16 @@ class App:
         self.b_hacer = tk.Button(pasos, text="⚡  HACER TODO", command=self.hacer_todo,
                                  font=("Segoe UI", 10, "bold"), bg="#2c3e50", fg="white", width=ancho - 6)
         self.b_hacer.pack(side="left", padx=(14, 4), pady=4)
+        self.b_solonube = tk.Button(pasos, text="🌐 Solo web", command=self.solo_nube,
+                                    font=("Segoe UI", 10, "bold"), bg="#2980b9", fg="white", width=11)
+        self.b_solonube.pack(side="left", padx=4, pady=4)
         self.b_publicar = tk.Button(pasos, text="☁️  Publicar firmware", command=self.publicar_firmware,
                                     font=("Segoe UI", 10, "bold"), bg="#8e44ad", fg="white", width=ancho - 4)
         self.b_publicar.pack(side="left", padx=4, pady=4)
-        for _b in (self.b_instalar, self.b_login, self.b_hacer, self.b_publicar):
+        for _b in (self.b_instalar, self.b_login, self.b_hacer, self.b_solonube, self.b_publicar):
             _b.config(disabledforeground="#ecf0f1")      # que el texto se lea aunque el botón esté deshabilitado
         self.b_cancel = tk.Button(pasos, text="⛔  Cancelar", command=self.cancelar_tarea,
-                                  font=bf, bg="#95a5a6", fg="white", width=12, state="disabled")
+                                  font=bf, bg="#95a5a6", fg="white", width=9, state="disabled")
         self.b_cancel.pack(side="left", padx=4, pady=4)
         tk.Button(pasos, text="↺ Reactivar", command=self.reactivar_pasos,
                   font=("Segoe UI", 8)).pack(side="right", padx=6, pady=4)
@@ -3277,6 +3280,9 @@ class App:
             self.b_renombrar.config(state="disabled" if self.ocupado else "normal")
         if getattr(self, "b_hacer", None) is not None:
             self.b_hacer.config(state="disabled" if (self.ocupado or not (req and login)) else "normal")
+        if getattr(self, "b_solonube", None) is not None:
+            self.b_solonube.config(state="disabled" if (self.ocupado or not (req and login)) else "normal",
+                                   bg="#95a5a6" if (self.ocupado or not (req and login)) else "#2980b9")
         if getattr(self, "b_publicar", None) is not None:
             self.b_publicar.config(state="disabled" if (self.ocupado or not existen) else "normal",
                                    bg="#95a5a6" if (self.ocupado or not existen) else "#8e44ad")
@@ -5357,6 +5363,35 @@ class App:
                 self.escribir("⛔ Se detuvo en el paso ③.")
                 return
         paso4()
+
+    def solo_nube(self):
+        """Regenera la pagina y el script y los sube a Google (pasos 3 y 4). Nunca compila ni graba el ESP32,
+        ni por cable ni por WiFi: la placa no se toca."""
+        if self.ocupado:
+            return
+        if not (self.req_ok and self.login_ok):
+            messagebox.showwarning("Solo página", "Primero hacé el paso ① (instalar lo que falta) y el ② (conectar con Google).")
+            return
+        if not messagebox.askyesno(
+                "Solo página",
+                "Se va a:\n\n③ crear/actualizar los archivos\n④ subir y publicar la página y el script en Google\n\n"
+                "El ESP32 NO se toca (no se compila ni se graba, ni por cable ni por WiFi).\n¿Empezamos?"):
+            return
+        self.guardar()
+
+        def fin(ok):
+            if ok:
+                self.escribir("🎉 Listo: página y script actualizados (el ESP32 no se tocó).")
+                self.set_estado("🎉 Página actualizada")
+            else:
+                self.escribir("⛔ Se detuvo en el paso ④ (ver registro).")
+        self.escribir("▶ Paso ③: archivos...")
+        if not self.crear_todo(directo=True):
+            self.escribir("⛔ Se detuvo en el paso ③.")
+            return
+        self.escribir("▶ Paso ④: subir y publicar el script...")
+        if not self.subir(directo=True, al_fin=fin):
+            self.escribir("⛔ Se detuvo en el paso ④.")
 
     # ---------- renombrar un ESP32 (todo automatico) ----------
     def renombrar(self):
