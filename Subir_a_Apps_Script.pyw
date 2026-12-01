@@ -2854,7 +2854,7 @@ class App:
         tk.Label(_bl, text="LUMIO", font=("Segoe UI", 24, "bold"), bg=BG, fg="#0e7490").pack(anchor="w")
         tk.Label(_bl, text="Control de luces, entradas y sensores con ESP32 · desde tu celular", font=("Segoe UI", 9),
                  bg=BG, fg="#7f8c8d").pack(anchor="w")
-        tk.Label(cab, text="v54", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
+        tk.Label(cab, text="v55", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
         tk.Frame(self.v, bg="#2980b9", height=2).grid(row=0, column=0, columnspan=2, sticky="sew", padx=12)
         self.lbl_asist = tk.Label(self.v, text="🧭 Revisando el estado...", font=("Segoe UI", 10, "bold"), bg="#ecf0f1",
                                   fg="#2c3e50", anchor="w", justify="left", wraplength=840, padx=10, pady=6)
@@ -2947,7 +2947,7 @@ class App:
         self.lbl_pines.config(text=self._texto_pines())
         self.var_apssid.trace_add("write", self._al_cambiar_nombre_ap)
 
-        ar = tk.LabelFrame(der, text="🔧 Primera instalación: ESP32 por USB o WiFi", bg=BG, font=LF)
+        ar = tk.LabelFrame(izq, text="🔧 Primera instalación: ESP32 por USB o WiFi", bg=BG, font=LF)
         ar.pack(fill="x", pady=2)
         fa = tk.Frame(ar, bg=BG); fa.pack(fill="x", padx=6, pady=4)
         tk.Label(fa, text="Puerto", bg=BG).pack(side="left")
@@ -2978,7 +2978,7 @@ class App:
                  font=("Segoe UI", 8)).pack(side="left")
 
         nf = tk.LabelFrame(der, text="☁️ Actualizar por la nube (sin cable, desde cualquier lado)", bg=BG, font=LF)
-        nf.pack(fill="x", pady=2, before=ar)
+        nf.pack(fill="x", pady=2)
         fw3 = tk.Frame(nf, bg=BG); fw3.pack(fill="x", padx=6, pady=(4, 2))
         tk.Label(fw3, text="Placa", bg=BG).pack(side="left")
         self.var_nube = tk.StringVar(value="")
