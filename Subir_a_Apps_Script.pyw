@@ -2860,7 +2860,7 @@ class App:
         tk.Label(_bl, text="LUMIO", font=("Segoe UI", 24, "bold"), bg=BG, fg="#0e7490").pack(anchor="w")
         tk.Label(_bl, text="Control de luces, entradas y sensores con ESP32 · desde tu celular", font=("Segoe UI", 9),
                  bg=BG, fg="#7f8c8d").pack(anchor="w")
-        tk.Label(cab, text="v67", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
+        tk.Label(cab, text="v68", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
         tk.Frame(self.v, bg="#2980b9", height=2).grid(row=0, column=0, columnspan=2, sticky="sew", padx=12)
         self.lbl_asist = tk.Label(self.v, text="🧭 Revisando el estado...", font=("Segoe UI", 10, "bold"), bg="#ecf0f1",
                                   fg="#2c3e50", anchor="w", justify="left", wraplength=840, padx=10, pady=6)
@@ -4078,6 +4078,7 @@ class App:
                    "sensores": json.loads(json.dumps(self.cfg.get("sensores") or [])),
                    "reglas": json.loads(json.dumps(self.cfg.get("reglas") or [])),
                    "codigo_extra": json.loads(json.dumps(self.cfg.get("codigo_extra") or {})),
+                   "wifi_ssid": self.var_ssid.get(), "wifi_pass": self.var_wpass.get(), "ap_pass": self.var_appass.get(),
                    "placa": self.cfg.get("placa", PLACA_DEFECTO)}
         self._perfil_activo = n
 
@@ -4119,6 +4120,10 @@ class App:
         self.cfg["codigo_extra"] = json.loads(json.dumps(pr.get("codigo_extra") or {}))
         if pr.get("placa") in PLACAS:
             self.cfg["placa"] = pr["placa"]
+        # el WiFi y la clave de la red propia (AP) también son de cada placa; los perfiles viejos no los traen y no se tocan
+        for clave_pr, var in (("wifi_ssid", self.var_ssid), ("wifi_pass", self.var_wpass), ("ap_pass", self.var_appass)):
+            if isinstance(pr.get(clave_pr), str):
+                var.set(pr[clave_pr])
         self._perfil_activo = n
         self.lbl_pines.config(text=self._texto_pines())
         if aviso:
@@ -4557,6 +4562,7 @@ class App:
                                 if self._id_nube() == ident:         # que los firmwares futuros ya traigan la red nueva
                                     self.var_ssid.set(red["s"]); self.var_wpass.set(clave)
                                     self.guardar()
+                                    self.subir_perfil()          # queda también en el perfil de esa placa (tu Drive)
                                 poner(f"✅ Listo: «{nombre}» se conectó a «{red['s']}» y la guardó.", "#27ae60")
                                 if vivo():
                                     b_ok.config(state="normal", bg="#27ae60")
