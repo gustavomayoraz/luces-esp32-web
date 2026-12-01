@@ -2860,7 +2860,7 @@ class App:
         tk.Label(_bl, text="LUMIO", font=("Segoe UI", 24, "bold"), bg=BG, fg="#0e7490").pack(anchor="w")
         tk.Label(_bl, text="Control de luces, entradas y sensores con ESP32 · desde tu celular", font=("Segoe UI", 9),
                  bg=BG, fg="#7f8c8d").pack(anchor="w")
-        tk.Label(cab, text="v69", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
+        tk.Label(cab, text="v70", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
         tk.Frame(self.v, bg="#2980b9", height=2).grid(row=0, column=0, columnspan=2, sticky="sew", padx=12)
         self.lbl_asist = tk.Label(self.v, text="🧭 Revisando el estado...", font=("Segoe UI", 10, "bold"), bg="#ecf0f1",
                                   fg="#2c3e50", anchor="w", justify="left", wraplength=840, padx=10, pady=6)
@@ -2905,13 +2905,17 @@ class App:
                                  command=self.crear_script_nuevo, bg="#16a085", fg="white", font=("Segoe UI", 8, "bold"))
         self.b_nuevo.pack(fill="x", padx=6, pady=(2, 4))
 
-        ef = tk.LabelFrame(izq, text="🌐 Enlace de la web (para el celular)", bg=BG, font=LF)
+        FONDO_ENLACE = "#d6eaf8"                       # celeste suave: este cuadro se distingue del resto
+        ef = tk.LabelFrame(izq, text="🌐 Enlace de la web (para el celular)", bg=FONDO_ENLACE, font=LF)
         ef.pack(fill="x", pady=2)
-        fe = tk.Frame(ef, bg=BG); fe.pack(fill="x", padx=6, pady=3)
+        fe = tk.Frame(ef, bg=FONDO_ENLACE); fe.pack(fill="x", padx=6, pady=3)
         self.var_url = tk.StringVar()
         tk.Entry(fe, textvariable=self.var_url, width=22, state="readonly", readonlybackground="#ffffff").pack(side="left", padx=2)
         tk.Button(fe, text="📋 Copiar", command=self.copiar_url).pack(side="left", padx=2)
-        tk.Button(fe, text="🌐 Abrir", command=lambda: webbrowser.open(self.var_url.get())).pack(side="left", padx=2)
+        self.b_abrir_web = tk.Button(fe, text="🌐 Abrir", command=lambda: webbrowser.open(self.var_url.get()))
+        self.b_abrir_web.pack(side="left", padx=2)
+        self._color_abrir = self.b_abrir_web.cget("bg")
+        self._parpadeo_abrir(True)
         self.var_deploy.trace_add("write", lambda *_: self.escribir_enlace(archivo=False))
 
         # ---------- COLUMNA DERECHA ----------
@@ -4005,6 +4009,15 @@ class App:
         self.v.update()
         self.set_estado("📋 Enlace copiado: pegalo en el navegador del celular.")
 
+    def _parpadeo_abrir(self, encendido):
+        """El botón «Abrir» se pone amarillo 1 segundo y queda normal 3 segundos, y así siempre."""
+        try:
+            self.b_abrir_web.config(bg="#f1c40f" if encendido else self._color_abrir,
+                                    activebackground="#f4d03f" if encendido else self._color_abrir)
+            self.v.after(1000 if encendido else 3000, lambda: self._parpadeo_abrir(not encendido))
+        except tk.TclError:
+            pass          # la ventana se cerró
+
     def escribir_enlace(self, archivo=True):
         """Muestra el enlace en el programa y lo guarda en enlace_luces.txt dentro de la carpeta del proyecto."""
         if not hasattr(self, "var_url"):
@@ -4208,7 +4221,7 @@ class App:
                 except urllib.error.HTTPError as e:
                     txt = e.read().decode("utf-8", "replace")
                 if txt.startswith("ok|"):
-                    self.ui(lambda: self.escribir(f"📋 Configuración de «{n}» guardada en tu Drive (carpeta LUMIO_Perfiles)."))
+                    self.ui(lambda: self.escribir(f"📋 Configuración de «{n}» guardada en tu Drive (carpeta LUMIO/Perfiles)."))
                 else:
                     self.ui(lambda: self.escribir("⚠️ No pude guardar la configuración en la nube: " + txt.strip()[:120].replace("\n", " ")))
             except Exception as e:
