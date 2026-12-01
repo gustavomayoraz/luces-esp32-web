@@ -2860,7 +2860,7 @@ class App:
         tk.Label(_bl, text="LUMIO", font=("Segoe UI", 24, "bold"), bg=BG, fg="#0e7490").pack(anchor="w")
         tk.Label(_bl, text="Control de luces, entradas y sensores con ESP32 · desde tu celular", font=("Segoe UI", 9),
                  bg=BG, fg="#7f8c8d").pack(anchor="w")
-        tk.Label(cab, text="v66", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
+        tk.Label(cab, text="v67", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
         tk.Frame(self.v, bg="#2980b9", height=2).grid(row=0, column=0, columnspan=2, sticky="sew", padx=12)
         self.lbl_asist = tk.Label(self.v, text="🧭 Revisando el estado...", font=("Segoe UI", 10, "bold"), bg="#ecf0f1",
                                   fg="#2c3e50", anchor="w", justify="left", wraplength=840, padx=10, pady=6)
@@ -2923,9 +2923,7 @@ class App:
         self.var_ver = tk.BooleanVar(value=False)
         self.ent_clave = self._campo(seg, "Contraseña web", self.var_clave, True)
         self.ent_wpass = None
-        _e_ssid = self._campo(seg, "Nombre del WiFi", self.var_ssid, False)
-        tk.Button(_e_ssid.master, text="📡", width=3, command=self.buscar_redes_wifi, cursor="hand2",
-                  relief="groove").pack(side="left", padx=1)
+        self._campo(seg, "Nombre del WiFi", self.var_ssid, False)
         self.ent_wpass = self._campo(seg, "Clave del WiFi", self.var_wpass, True)
         self.var_apssid = tk.StringVar(value=self.cfg.get("ap_ssid", "luces1"))
         self.var_appass = tk.StringVar(value=self.cfg.get("ap_pass", ""))
@@ -4576,100 +4574,6 @@ class App:
 
         b_ok.config(command=conectar)
         threading.Thread(target=pedir_lista, daemon=True).start()
-
-    def buscar_redes_wifi(self):
-        """Lista las redes WiFi de 2,4 GHz que ve esta PC (el ESP32 solo usa 2,4 GHz) para elegir una sin escribirla."""
-        if os.name != "nt":
-            messagebox.showinfo("Redes WiFi", "Esta búsqueda funciona en Windows.")
-            return
-        self.escribir("📡 Buscando redes WiFi cercanas…")
-
-        def tarea():
-            redes, error = {}, ""
-            try:
-                r = subprocess.run(["netsh", "wlan", "show", "networks", "mode=bssid"], capture_output=True,
-                                   timeout=25, creationflags=0x08000000)
-                txt = r.stdout.decode("cp850", "replace")
-                ssid, sen, canal = None, 0, 0
-                def cerrar():
-                    if ssid and canal:
-                        ant = redes.get(ssid)
-                        # si la misma red existe en 2,4 y 5 GHz, se queda con la de 2,4 (la que usa el ESP32)
-                        if (not ant or (canal <= 14 and ant[1] > 14)
-                                or ((canal <= 14) == (ant[1] <= 14) and sen > ant[0])):
-                            redes[ssid] = (sen, canal)
-                for lin in txt.splitlines():
-                    k, sep, v = lin.partition(":")
-                    if not sep:
-                        continue
-                    k, v = k.strip().lower(), v.strip()
-                    if k.startswith("ssid"):
-                        cerrar(); ssid, sen, canal = v, 0, 0
-                    elif k.startswith("bssid"):
-                        cerrar(); sen, canal = 0, 0
-                    elif v.endswith("%"):
-                        try: sen = int(v[:-1])
-                        except ValueError: pass
-                    elif k in ("canal", "channel"):
-                        try: canal = int(v)
-                        except ValueError: pass
-                cerrar()
-                if not redes:
-                    error = ("No encontré redes: esta PC no tiene WiFi (o está apagado).\n\n"
-                             "Para ver las redes que ve la PLACA donde está instalada usá el botón "
-                             "«📶 Cambiar WiFi de la placa (por la nube)».")
-            except Exception as e:
-                error = "No pude buscar redes WiFi: " + str(e)[:120]
-            self.ui(lambda: self._dialogo_redes(redes, error))
-        threading.Thread(target=tarea, daemon=True).start()
-
-    def _dialogo_redes(self, redes, error):
-        if error:
-            self.escribir("📡 " + error)
-            messagebox.showinfo("Redes WiFi", error)
-            return
-        buenas = sorted(((n, v) for n, v in redes.items() if n and 1 <= v[1] <= 14), key=lambda x: -x[1][0])
-        otras = len([1 for n, v in redes.items() if n and v[1] > 14])
-        if not buenas:
-            messagebox.showinfo("Redes WiFi", "Solo veo redes de 5 GHz. El ESP32 necesita una de 2,4 GHz.")
-            return
-        w = tk.Toplevel(self.v)
-        w.title("📡 Redes WiFi de 2,4 GHz")
-        w.configure(bg="#f8f9fa")
-        w.transient(self.v)
-        w.resizable(False, False)
-        tk.Label(w, text="Elegí la red a la que se va a conectar el ESP32", font=("Segoe UI", 11, "bold"),
-                 bg="#f8f9fa", fg="#2c3e50").pack(padx=14, pady=(10, 2))
-        tk.Label(w, text="Ordenadas por señal (la que mejor se ve desde esta PC arriba)", bg="#f8f9fa",
-                 fg="#7f8c8d", font=("Segoe UI", 9)).pack()
-        lb = tk.Listbox(w, width=44, height=min(12, len(buenas)), font=("Segoe UI", 10), activestyle="none")
-        lb.pack(padx=14, pady=8)
-        for n, (sen, canal) in buenas:
-            lb.insert("end", f"{n}   ·   señal {sen}%   ·   canal {canal}")
-        actual = self.var_ssid.get().strip()
-        lb.selection_set(next((i for i, (n, _) in enumerate(buenas) if n == actual), 0))
-        if otras:
-            tk.Label(w, text=f"({otras} red(es) de 5 GHz no se muestran: el ESP32 no las usa)", bg="#f8f9fa",
-                     fg="#7f8c8d", font=("Segoe UI", 8)).pack()
-
-        def usar(_e=None):
-            sel = lb.curselection()
-            if not sel:
-                return
-            self.var_ssid.set(buenas[sel[0]][0])
-            w.destroy()
-            self.escribir(f"📡 Red elegida: {self.var_ssid.get()}. Escribí su clave en «Clave del WiFi».")
-            try:
-                self.ent_wpass.focus_set()
-            except Exception:
-                pass
-        lb.bind("<Double-Button-1>", usar)
-        fb = tk.Frame(w, bg="#f8f9fa"); fb.pack(pady=(4, 10))
-        tk.Button(fb, text="✅ Usar esta red", bg="#27ae60", fg="white", command=usar, cursor="hand2", width=16).pack(side="left", padx=4)
-        tk.Button(fb, text="Cancelar", command=w.destroy, width=10).pack(side="left", padx=4)
-        w.update_idletasks()
-        w.geometry(f"+{self.v.winfo_rootx() + 60}+{self.v.winfo_rooty() + 120}")
-        w.grab_set()
 
     def _resaltar_clave(self, si):
         """Marca en amarillo (y deja el cursor) el casillero de la contraseña web hasta que se escriba una válida."""
