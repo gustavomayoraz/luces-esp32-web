@@ -2853,7 +2853,7 @@ class App:
         tk.Label(_bl, text="LUMIO", font=("Segoe UI", 24, "bold"), bg=BG, fg="#0e7490").pack(anchor="w")
         tk.Label(_bl, text="Control de luces, entradas y sensores con ESP32 · desde tu celular", font=("Segoe UI", 9),
                  bg=BG, fg="#7f8c8d").pack(anchor="w")
-        tk.Label(cab, text="v47", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
+        tk.Label(cab, text="v48", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
         tk.Frame(self.v, bg="#2980b9", height=2).grid(row=0, column=0, columnspan=2, sticky="sew", padx=12)
         tk.Label(self.v, text="Hacé los pasos ① y ②; después usá ⚡ HACER TODO. Cada paso se habilita cuando el anterior terminó.",
                  font=("Segoe UI", 9), bg=BG, fg="#7f8c8d").grid(row=1, column=0, columnspan=2, pady=(0, 2))
@@ -2995,13 +2995,16 @@ class App:
         self.b_hacer = tk.Button(pasos, text="⚡  HACER TODO", command=self.hacer_todo,
                                  font=("Segoe UI", 10, "bold"), bg="#2c3e50", fg="white", width=ancho - 6)
         self.b_hacer.pack(side="left", padx=(14, 4), pady=4)
+        self.b_todonube = tk.Button(pasos, text="☁️ Todo por la nube", command=self.todo_nube,
+                                    font=("Segoe UI", 10, "bold"), bg="#16a085", fg="white", width=17)
+        self.b_todonube.pack(side="left", padx=4, pady=4)
         self.b_solonube = tk.Button(pasos, text="🌐 Solo web", command=self.solo_nube,
                                     font=("Segoe UI", 10, "bold"), bg="#2980b9", fg="white", width=11)
         self.b_solonube.pack(side="left", padx=4, pady=4)
         self.b_publicar = tk.Button(pasos, text="☁️  Publicar firmware", command=self.publicar_firmware,
                                     font=("Segoe UI", 10, "bold"), bg="#8e44ad", fg="white", width=ancho - 4)
         self.b_publicar.pack(side="left", padx=4, pady=4)
-        for _b in (self.b_instalar, self.b_login, self.b_hacer, self.b_solonube, self.b_publicar):
+        for _b in (self.b_instalar, self.b_login, self.b_hacer, self.b_todonube, self.b_solonube, self.b_publicar):
             _b.config(disabledforeground="#ecf0f1")      # que el texto se lea aunque el botón esté deshabilitado
         self.b_cancel = tk.Button(pasos, text="⛔  Cancelar", command=self.cancelar_tarea,
                                   font=bf, bg="#95a5a6", fg="white", width=9, state="disabled")
@@ -3284,6 +3287,9 @@ class App:
             self.b_renombrar.config(state="disabled" if self.ocupado else "normal")
         if getattr(self, "b_hacer", None) is not None:
             self.b_hacer.config(state="disabled" if (self.ocupado or not (req and login)) else "normal")
+        if getattr(self, "b_todonube", None) is not None:
+            self.b_todonube.config(state="disabled" if (self.ocupado or not (req and login)) else "normal",
+                                   bg="#95a5a6" if (self.ocupado or not (req and login)) else "#16a085")
         if getattr(self, "b_solonube", None) is not None:
             self.b_solonube.config(state="disabled" if (self.ocupado or not (req and login)) else "normal",
                                    bg="#95a5a6" if (self.ocupado or not (req and login)) else "#2980b9")
@@ -5377,6 +5383,47 @@ class App:
                 self.escribir("⛔ Se detuvo en el paso ③.")
                 return
         paso4()
+
+    def todo_nube(self):
+        """Actualiza TODO por la nube, sin cable ni WiFi local: ③ archivos, ④ sube y publica la pagina y el script,
+        y ⑤ compila el firmware, lo publica en Drive y le da la orden a la placa (que lo baja sola)."""
+        if self.ocupado:
+            return
+        if not (self.req_ok and self.login_ok):
+            messagebox.showwarning("Todo por la nube", "Primero hacé el paso ① (instalar lo que falta) y el ② (conectar con Google).")
+            return
+        if not messagebox.askyesno(
+                "Todo por la nube",
+                "Se va a hacer, todo por internet (la PC y el ESP32 no necesitan estar en la misma red ni conectados por cable):\n\n"
+                "③ crear/actualizar los archivos\n"
+                "④ subir y publicar la página y el script en Google\n"
+                "⑤ compilar el firmware, publicarlo y darle la orden al ESP32 (baja la versión nueva solo, 1 a 3 minutos, y se reinicia)\n\n"
+                "La placa tiene que estar en línea y tener ya grabada una vez la versión con actualización por la nube.\n¿Empezamos?"):
+            return
+        self.guardar()
+
+        def fin(ok):
+            if ok:
+                self.escribir("🎉 Listo: página, script y firmware enviados por la nube.")
+                self.set_estado("🎉 Todo enviado por la nube")
+            else:
+                self.escribir("⛔ Se detuvo al publicar el firmware (ver registro).")
+
+        def tras4(ok):
+            if not ok:
+                self.escribir("⛔ Se detuvo en el paso ④ (ver registro).")
+                return
+            self.escribir("▶ Paso ⑤ (por la nube): compilar, publicar el firmware y avisarle a la placa...")
+            if not self.publicar_firmware(directo=True, ordenar=True, al_fin=fin):
+                self.escribir("⛔ Se detuvo en el paso ⑤ (no se pudo publicar el firmware).")
+
+        self.escribir("▶ Paso ③: archivos...")
+        if not self.crear_todo(directo=True):
+            self.escribir("⛔ Se detuvo en el paso ③.")
+            return
+        self.escribir("▶ Paso ④: subir y publicar el script...")
+        if not self.subir(directo=True, al_fin=tras4):
+            self.escribir("⛔ Se detuvo en el paso ④.")
 
     def solo_nube(self):
         """Regenera la pagina y el script y los sube a Google (pasos 3 y 4). Nunca compila ni graba el ESP32,
