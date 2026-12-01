@@ -2853,7 +2853,7 @@ class App:
         tk.Label(_bl, text="LUMIO", font=("Segoe UI", 24, "bold"), bg=BG, fg="#0e7490").pack(anchor="w")
         tk.Label(_bl, text="Control de luces, entradas y sensores con ESP32 · desde tu celular", font=("Segoe UI", 9),
                  bg=BG, fg="#7f8c8d").pack(anchor="w")
-        tk.Label(cab, text="v49", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
+        tk.Label(cab, text="v50", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
         tk.Frame(self.v, bg="#2980b9", height=2).grid(row=0, column=0, columnspan=2, sticky="sew", padx=12)
         tk.Label(self.v, text="Hacé los pasos ① y ②; después usá ⚡ HACER TODO. Cada paso se habilita cuando el anterior terminó.",
                  font=("Segoe UI", 9), bg=BG, fg="#7f8c8d").grid(row=1, column=0, columnspan=2, pady=(0, 2))
@@ -3429,16 +3429,19 @@ class App:
                 url = f"https://script.google.com/macros/s/{dep}/exec?a=lista&k={urllib.parse.quote(clave, safe='')}"
                 with urllib.request.urlopen(url, timeout=40) as rr:
                     txt = rr.read().decode("utf-8", "replace")
-                if "no autorizado" in txt.lower():
-                    error = "El script rechazó la contraseña (¿es la misma con la que se subió?)."
-                else:
+                t0 = txt.lstrip()
+                if t0.startswith("["):
                     try:
-                        lista = json.loads(txt)
-                        if not isinstance(lista, list):
-                            raise ValueError
+                        lista = json.loads(t0)
                     except Exception:
-                        error = ("El script de Google todavía no tiene esta función: tocá «Solo web» (sube la versión nueva) y volvé a buscar."
-                                 if "<html" in txt.lower() or "function" in txt.lower() else "Respuesta rara del script: " + txt.strip()[:200])
+                        error = "Respuesta rara del script: " + t0[:200]
+                elif t0.lower().startswith("no autorizado"):
+                    error = "El script rechazó la contraseña (¿es la misma con la que se subió?)."
+                elif "<" in t0[:300]:
+                    error = ("El script publicado en Google todavía es una versión vieja y no sabe responder a «Buscar».\n\n"
+                             "Tocá «🌐 Solo web» (sube la versión nueva, no toca la placa) y después volvé a tocar «Buscar».")
+                else:
+                    error = "Respuesta rara del script: " + t0[:200]
             except Exception as e:
                 error = f"No se pudo conectar con Google: {e}"
             self.ui(lambda: self._resultado_nube(lista, error))
