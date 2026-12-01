@@ -2854,10 +2854,11 @@ class App:
         tk.Label(_bl, text="LUMIO", font=("Segoe UI", 24, "bold"), bg=BG, fg="#0e7490").pack(anchor="w")
         tk.Label(_bl, text="Control de luces, entradas y sensores con ESP32 · desde tu celular", font=("Segoe UI", 9),
                  bg=BG, fg="#7f8c8d").pack(anchor="w")
-        tk.Label(cab, text="v53", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
+        tk.Label(cab, text="v54", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
         tk.Frame(self.v, bg="#2980b9", height=2).grid(row=0, column=0, columnspan=2, sticky="sew", padx=12)
-        tk.Label(self.v, text="Hacé los pasos ① y ②; después usá ⚡ HACER TODO. Cada paso se habilita cuando el anterior terminó.",
-                 font=("Segoe UI", 9), bg=BG, fg="#7f8c8d").grid(row=1, column=0, columnspan=2, pady=(0, 2))
+        self.lbl_asist = tk.Label(self.v, text="🧭 Revisando el estado...", font=("Segoe UI", 10, "bold"), bg="#ecf0f1",
+                                  fg="#2c3e50", anchor="w", justify="left", wraplength=840, padx=10, pady=6)
+        self.lbl_asist.grid(row=1, column=0, columnspan=2, sticky="ew", padx=12, pady=(2, 4))
 
         izq = tk.Frame(self.v, bg=BG); izq.grid(row=3, column=0, sticky="n", padx=(12, 6))
         der = tk.Frame(self.v, bg=BG); der.grid(row=3, column=1, sticky="n", padx=(6, 12))
@@ -2868,8 +2869,9 @@ class App:
         self.lbl_node = self._fila(marco, "Node.js")
         self.lbl_clasp = self._fila(marco, "clasp")
         self.lbl_login = self._fila(marco, "Cuenta de Google")
-        tk.Button(marco, text="⚙️ Activar API de Apps Script (1 vez)", command=self.abrir_api,
-                  font=("Segoe UI", 8)).pack(anchor="w", padx=6, pady=(2, 3))
+        self.b_api = tk.Button(marco, text="⚙️ Activar API de Apps Script (1 vez)", command=self.abrir_api,
+                               font=("Segoe UI", 8))
+        self.b_api.pack(anchor="w", padx=6, pady=(2, 3))
 
         datos = tk.LabelFrame(izq, text="⚙️ Datos del proyecto", bg=BG, font=LF)
         datos.pack(fill="x", pady=2)
@@ -2945,7 +2947,7 @@ class App:
         self.lbl_pines.config(text=self._texto_pines())
         self.var_apssid.trace_add("write", self._al_cambiar_nombre_ap)
 
-        ar = tk.LabelFrame(der, text="🔧 ESP32 (conectalo por USB)", bg=BG, font=LF)
+        ar = tk.LabelFrame(der, text="🔧 Primera instalación: ESP32 por USB o WiFi", bg=BG, font=LF)
         ar.pack(fill="x", pady=2)
         fa = tk.Frame(ar, bg=BG); fa.pack(fill="x", padx=6, pady=4)
         tk.Label(fa, text="Puerto", bg=BG).pack(side="left")
@@ -2975,54 +2977,57 @@ class App:
         tk.Label(fw2, text="(lista, nombre.local o IP)", bg=BG, fg="#7f8c8d",
                  font=("Segoe UI", 8)).pack(side="left")
 
-        fw3 = tk.Frame(ar, bg=BG); fw3.pack(fill="x", padx=6, pady=(0, 4))
-        tk.Label(fw3, text="☁️ Placa en la nube", bg=BG).pack(side="left")
+        nf = tk.LabelFrame(der, text="☁️ Actualizar por la nube (sin cable, desde cualquier lado)", bg=BG, font=LF)
+        nf.pack(fill="x", pady=2, before=ar)
+        fw3 = tk.Frame(nf, bg=BG); fw3.pack(fill="x", padx=6, pady=(4, 2))
+        tk.Label(fw3, text="Placa", bg=BG).pack(side="left")
         self.var_nube = tk.StringVar(value="")
         self._nube_map = {}
-        self.cb_nube = ttk.Combobox(fw3, textvariable=self.var_nube, width=34, state="readonly")
+        self._lista_nube = None
+        self._nube_error = ""
+        self._buscando_nube = False
+        self._forzar_cable = False
+        self.cb_nube = ttk.Combobox(fw3, textvariable=self.var_nube, width=30, state="readonly")
         self.cb_nube.pack(side="left", padx=4)
         self.cb_nube.bind("<<ComboboxSelected>>", self._al_elegir_nube)
         self.b_nube = tk.Button(fw3, text="☁️ Buscar", command=self.buscar_nube, bg="#16a085", fg="white",
                                 font=("Segoe UI", 9, "bold"))
         self.b_nube.pack(side="left", padx=2)
 
-        # ---------- PASOS (en una fila, arriba) Y REGISTRO (abajo, a lo ancho) ----------
-        pasos = tk.LabelFrame(self.v, text="▶ Pasos", bg=BG, font=LF)
-        pasos.grid(row=2, column=0, columnspan=2, sticky="ew", padx=12, pady=(0, 2))
+        # ---------- BOTONES: cada uno en el cuadro donde se usa (ya no hay una fila de 8 arriba) ----------
+        pasos = tk.Frame(self.v)          # contenedor oculto de los pasos sueltos ③ ④ ⑤ (los hacen los botones grandes)
         bf = ("Segoe UI", 9, "bold")
         ancho = 23
-        self.b_instalar = tk.Button(pasos, text="①  Instalar lo que falta", command=self.instalar_clasp,
-                                    font=bf, bg="#3498db", fg="white", width=ancho)
-        self.b_login = tk.Button(pasos, text="②  Conectar con Google", command=self.conectar,
-                                 font=bf, bg="#3498db", fg="white", width=ancho)
+        self.b_instalar = tk.Button(marco, text="①  Instalar lo que falta", command=self.instalar_clasp,
+                                    font=bf, bg="#3498db", fg="white")
+        self.b_login = tk.Button(marco, text="②  Conectar con Google", command=self.conectar,
+                                 font=bf, bg="#3498db", fg="white")
         self.b_todo = tk.Button(pasos, text="③  Crear los 3 archivos", command=self.crear_todo,
                                 font=bf, bg="#e67e22", fg="white", width=ancho)
         self.b_subir = tk.Button(pasos, text="④  Subir y publicar", command=self.subir,
                                  font=bf, bg="#27ae60", fg="white", width=ancho)
         self.b_cargar = tk.Button(pasos, text="⑤  Preparar y cargar ESP32", command=self.cargar_esp32,
                                   font=bf, bg="#c0392b", fg="white", width=ancho)
-        # Los pasos ③ ④ ⑤ sueltos quedan ocultos (los hace el botón «HACER TODO»); siguen existiendo por dentro.
-        for b in (self.b_instalar, self.b_login):
-            b.pack(side="left", padx=4, pady=4)
-        self.b_hacer = tk.Button(pasos, text="⚡  HACER TODO", command=self.hacer_todo,
-                                 font=("Segoe UI", 10, "bold"), bg="#2c3e50", fg="white", width=ancho - 6)
-        self.b_hacer.pack(side="left", padx=(14, 4), pady=4)
-        self.b_todonube = tk.Button(pasos, text="☁️ Todo por la nube", command=self.todo_nube,
-                                    font=("Segoe UI", 10, "bold"), bg="#16a085", fg="white", width=17)
-        self.b_todonube.pack(side="left", padx=4, pady=4)
-        self.b_solonube = tk.Button(pasos, text="🌐 Solo web", command=self.solo_nube,
-                                    font=("Segoe UI", 10, "bold"), bg="#2980b9", fg="white", width=11)
-        self.b_solonube.pack(side="left", padx=4, pady=4)
-        self.b_publicar = tk.Button(pasos, text="☁️  Publicar firmware", command=self.publicar_firmware,
-                                    font=("Segoe UI", 10, "bold"), bg="#8e44ad", fg="white", width=ancho - 4)
-        self.b_publicar.pack(side="left", padx=4, pady=4)
+        # Cuadro de la nube: lo de todos los días
+        self.lbl_nube_estado = tk.Label(nf, text="", bg=BG, fg="#7f8c8d", font=("Segoe UI", 8),
+                                        wraplength=300, justify="left", anchor="w")
+        self.lbl_nube_estado.pack(fill="x", padx=6, pady=(0, 2))
+        self.b_todonube = tk.Button(nf, text="☁️ Actualizar TODO por la nube", command=self.todo_nube,
+                                    font=("Segoe UI", 10, "bold"), bg="#16a085", fg="white")
+        self.b_todonube.pack(fill="x", padx=6, pady=2)
+        fnb = tk.Frame(nf, bg=BG); fnb.pack(fill="x", padx=6, pady=(0, 4))
+        self.b_solonube = tk.Button(fnb, text="🌐 Solo web", command=self.solo_nube,
+                                    font=bf, bg="#2980b9", fg="white")
+        self.b_solonube.pack(side="left", fill="x", expand=True, padx=(0, 2))
+        self.b_publicar = tk.Button(fnb, text="📦 Solo firmware", command=self.publicar_firmware,
+                                    font=bf, bg="#8e44ad", fg="white")
+        self.b_publicar.pack(side="left", fill="x", expand=True, padx=(2, 0))
+        # Cuadro de USB: solo para la primera vez de una placa nueva
+        self.b_hacer = tk.Button(ar, text="⚡ Grabar placa NUEVA (primera vez)", command=self.hacer_todo,
+                                 font=("Segoe UI", 10, "bold"), bg="#2c3e50", fg="white")
+        self.b_hacer.pack(fill="x", padx=6, pady=(2, 5))
         for _b in (self.b_instalar, self.b_login, self.b_hacer, self.b_todonube, self.b_solonube, self.b_publicar):
             _b.config(disabledforeground="#ecf0f1")      # que el texto se lea aunque el botón esté deshabilitado
-        self.b_cancel = tk.Button(pasos, text="⛔  Cancelar", command=self.cancelar_tarea,
-                                  font=bf, bg="#95a5a6", fg="white", width=9, state="disabled")
-        self.b_cancel.pack(side="left", padx=4, pady=4)
-        tk.Button(pasos, text="↺ Reactivar", command=self.reactivar_pasos,
-                  font=("Segoe UI", 8)).pack(side="right", padx=6, pady=4)
         self.base_pasos = {b: (b.cget("text"), b.cget("bg")) for b in
                            (self.b_instalar, self.b_login, self.b_todo, self.b_subir, self.b_cargar)}
 
@@ -3038,6 +3043,10 @@ class App:
         fbarra.grid(row=5, column=0, columnspan=2, sticky="ew", padx=12, pady=2)
         self.lbl_pct = tk.Label(fbarra, text="", width=5, anchor="e", bg=self.v.cget("bg"), font=("Segoe UI", 10, "bold"), fg="#2c3e50")
         self.lbl_pct.pack(side="right")
+        self.b_cancel = tk.Button(fbarra, text="⛔ Cancelar", command=self.cancelar_tarea,
+                                  font=("Segoe UI", 8, "bold"), bg="#95a5a6", fg="white", state="disabled")
+        self.b_cancel.pack(side="right", padx=(4, 0))
+        tk.Button(fbarra, text="↺ Reactivar", command=self.reactivar_pasos, font=("Segoe UI", 8)).pack(side="right", padx=4)
         self.barra = ttk.Progressbar(fbarra, mode="indeterminate")
         self.barra.pack(side="left", fill="x", expand=True)
         self.prog_activo = False
@@ -3079,6 +3088,7 @@ class App:
         self.verificar()
         self.buscar_puertos()
         self.vigilar_puertos()
+        self.v.after(2500, self._auto_nube)
         if self.var_wifi.get():
             self.v.after(900, lambda: self.comprobar_ota(silencioso=True))
         self.escribir_enlace()
@@ -3291,25 +3301,101 @@ class App:
             b.config(text=("✅ " + txt) if hecho else txt,
                      bg="#95a5a6" if hecho else col,
                      state="disabled" if (self.ocupado or hecho or not puede) else "normal")
+            if b in (self.b_instalar, self.b_login):
+                if hecho and b.winfo_manager():
+                    b.pack_forget()
+                elif not hecho and not b.winfo_manager():
+                    b.pack(fill="x", padx=6, pady=(2, 1), before=self.b_api)
         nombre = self.var_nombre.get().strip()
         ok_nuevo = (not self.ocupado) and req and login and nombre and nombre != h.get("nombre_creado")
         self.b_nuevo.config(state="normal" if ok_nuevo else "disabled", bg="#16a085" if ok_nuevo else "#95a5a6")
         self.b_puertos.config(state="disabled" if self.ocupado else "normal")
         if getattr(self, "b_renombrar", None) is not None:
             self.b_renombrar.config(state="disabled" if self.ocupado else "normal")
-        if getattr(self, "b_hacer", None) is not None:
-            self.b_hacer.config(state="disabled" if (self.ocupado or not (req and login)) else "normal")
-        if getattr(self, "b_todonube", None) is not None:
-            self.b_todonube.config(state="disabled" if (self.ocupado or not (req and login)) else "normal",
-                                   bg="#95a5a6" if (self.ocupado or not (req and login)) else "#16a085")
-        if getattr(self, "b_solonube", None) is not None:
-            self.b_solonube.config(state="disabled" if (self.ocupado or not (req and login)) else "normal",
-                                   bg="#95a5a6" if (self.ocupado or not (req and login)) else "#2980b9")
-        if getattr(self, "b_publicar", None) is not None:
-            self.b_publicar.config(state="disabled" if (self.ocupado or not existen) else "normal",
-                                   bg="#95a5a6" if (self.ocupado or not existen) else "#8e44ad")
+        self._botones_inteligentes(req, login, existen, h)
         self.b_cancel.config(state="normal" if self.ocupado else "disabled",
                              bg="#7f8c8d" if self.ocupado else "#95a5a6")
+
+    def _info_placa(self):
+        """(se pudo consultar la nube?, ficha de la placa elegida o None). La ficha trae n, on, fv, pub, ord."""
+        lista = self._lista_nube
+        if lista is None:
+            return False, None
+        n = self._nombre_ap()
+        for it in lista:
+            if str(it.get("n")) == n:
+                return True, it
+        return True, None
+
+    def _botones_inteligentes(self, req, login, existen, h):
+        """Decide solo qué botones grandes se habilitan, según lo que la nube dice de la placa elegida:
+        placa nueva o sin la función de nube -> «Grabar placa NUEVA»; placa que ya se actualiza por la nube -> los botones de la nube."""
+        libre = (not self.ocupado) and req and login
+        deploy = bool(self.var_deploy.get().strip())
+        conocida, ficha = self._info_placa()
+        sin_nube = conocida and (ficha is None or ficha.get("fv") is None)
+        necesita_cable = (not deploy) or sin_nube or (not conocida) or self._forzar_cable
+        nube_ok = deploy and not sin_nube           # si no se pudo consultar, se deja intentar
+        def poner(b, activo, color):
+            b.config(state="normal" if activo else "disabled", bg=color if activo else "#95a5a6")
+        poner(self.b_hacer, libre and necesita_cable, "#e67e22" if (conocida and sin_nube) or not deploy else "#2c3e50")
+        poner(self.b_todonube, libre and nube_ok, "#16a085")
+        poner(self.b_solonube, libre and deploy, "#2980b9")
+        poner(self.b_publicar, (not self.ocupado) and req and login and existen and nube_ok, "#8e44ad")
+        texto, color, fondo, detalle = self._texto_asistente(req, login, h, deploy, conocida, ficha, sin_nube)
+        self.lbl_asist.config(text=texto, fg=color, bg=fondo)
+        self.lbl_nube_estado.config(text=detalle)
+        # transición «ocupado -> libre»: la placa tarda en reconectarse; se vuelve a mirar la nube unas veces
+        if getattr(self, "_ocup_prev", False) and not self.ocupado:
+            for ms in (6000, 20000, 45000):
+                self.v.after(ms, lambda: self.buscar_nube(silencioso=True))
+        self._ocup_prev = self.ocupado
+
+    def _texto_asistente(self, req, login, h, deploy, conocida, ficha, sin_nube):
+        n = self._nombre_ap()
+        VERDE, AZUL, NARANJA, GRIS = ("#1e8449", "#d6eaf8"), ("#1a5276", "#d6eaf8"), ("#9c640c", "#fdebd0"), ("#2c3e50", "#ecf0f1")
+        def r(t, c, d=""):
+            return t, c[0], c[1], d
+        if self.ocupado:
+            return r("⏳ Trabajando... mirá el registro de abajo.", GRIS)
+        if not req:
+            return r("👉 Paso 1: tocá «① Instalar lo que falta» (en Requisitos).", AZUL)
+        if not login:
+            return r("👉 Paso 2: tocá «② Conectar con Google» (en Requisitos).", AZUL)
+        usb = bool(self._pc_prev)
+        if not deploy:
+            return r("🆕 Primera vez: conectá el ESP32 por USB y tocá «⚡ Grabar placa NUEVA». Crea la web y graba la placa.", NARANJA,
+                     "Todavía no hay una página publicada.")
+        if not conocida:
+            if self._nube_error:
+                return r("⚠️ No pude consultar la nube (¿sin internet?). Los botones quedan habilitados para que puedas seguir.", NARANJA,
+                         self._nube_error.split("\n")[0][:120])
+            return r("☁️ Consultando la nube...", GRIS)
+        if sin_nube:
+            extra = " Detecté una placa por USB." if usb else ""
+            return r(f"🆕 «{n}» todavía no se actualiza por la nube. Conectala por USB y tocá «⚡ Grabar placa NUEVA».{extra}", NARANJA,
+                     "Esa placa no está registrada o tiene un programa viejo. Se graba UNA vez por cable; después todo es por la nube. "
+                     "(«🌐 Solo web» sí funciona.)")
+        fv, pub = ficha.get("fv"), ficha.get("pub")
+        estado = ("🟢 en línea" if ficha.get("on") else "🔴 sin conexión") + f" · firmware {fv}"
+        firma = self.firma("ino")
+        cambios = h.get("nube") != firma and h.get("cargado") != firma
+        if cambios:
+            return r(f"⬆ Hay cambios sin enviar a «{n}». Tocá «☁️ Actualizar TODO por la nube».", AZUL, estado)
+        if pub and fv != pub:
+            if ficha.get("on"):
+                return r(f"⏳ Firmware nuevo publicado: «{n}» lo está instalando (1 a 3 minutos, se reinicia sola).", AZUL, estado)
+            return r(f"⏳ Firmware nuevo publicado, pero «{n}» está sin conexión: lo instala cuando se conecte.", NARANJA, estado)
+        return r(f"✅ «{n}» está al día. Si cambiás pines, sensores o nombres, tocá «☁️ Actualizar TODO por la nube».", VERDE, estado)
+
+    def _auto_nube(self):
+        """Cada 30 s mira en silencio qué dice la nube de las placas (sin molestar con ventanas)."""
+        try:
+            if not self.ocupado and self.var_clave.get() and self.var_deploy.get().strip():
+                self.buscar_nube(silencioso=True)
+        except Exception:
+            pass
+        self.v.after(30000, self._auto_nube)
 
     def _evitar_nombre_repetido(self):
         """Antes de grabar por USB mira si ya hay otro ESP32 con el mismo nombre en la red; si es asi
@@ -3407,21 +3493,27 @@ class App:
                 pass
 
     # ---------- placas registradas en la nube (tu cuenta de Google): elegir a cuál mandarle la actualización ----------
-    def buscar_nube(self):
+    def buscar_nube(self, silencioso=False):
         """Le pregunta al script de Google (tu cuenta) qué placas están registradas y cuáles están en línea.
-        No depende de la red ni de la VPN: va por internet a tu script."""
-        if str(self.b_nube.cget("state")) == "disabled":
+        No depende de la red ni de la VPN: va por internet a tu script. En modo silencioso solo actualiza el estado."""
+        if self._buscando_nube:
             return
-        self.guardar()
-        if not self.clave_valida():
-            return
-        dep = self.cfg.get("deployment_id", "")
-        if not dep:
-            messagebox.showerror("Placas en la nube", "Primero hacé «HACER TODO» o «Solo web» (todavía no hay una página publicada).")
-            return
+        if not silencioso:
+            if str(self.b_nube.cget("state")) == "disabled":
+                return
+            self.guardar()
+            if not self.clave_valida():
+                return
+        dep = self.var_deploy.get().strip()
         clave = self.var_clave.get()
-        self.b_nube.config(state="disabled", text="☁️ Buscando...")
-        self.escribir("☁️ Buscando las placas registradas en tu cuenta de Google...")
+        if not dep or not clave:
+            if not silencioso:
+                messagebox.showerror("Placas en la nube", "Primero grabá la placa por primera vez con «⚡ Grabar placa NUEVA» o tocá «🌐 Solo web» (todavía no hay una página publicada).")
+            return
+        self._buscando_nube = True
+        if not silencioso:
+            self.b_nube.config(state="disabled", text="☁️ Buscando...")
+            self.escribir("☁️ Buscando las placas registradas en tu cuenta de Google...")
 
         def tarea():
             import urllib.parse
@@ -3446,45 +3538,51 @@ class App:
                     error = "Respuesta rara del script: " + t0[:200]
             except Exception as e:
                 error = f"No se pudo conectar con Google: {e}"
-            self.ui(lambda: self._resultado_nube(lista, error))
+            self.ui(lambda: self._resultado_nube(lista, error, silencioso))
         threading.Thread(target=tarea, daemon=True).start()
 
-    def _resultado_nube(self, lista, error=""):
-        self.b_nube.config(state="normal", text="☁️ Buscar")
+    def _resultado_nube(self, lista, error="", silencioso=False):
+        self._buscando_nube = False
+        if not silencioso:
+            self.b_nube.config(state="normal", text="☁️ Buscar")
         if error:
-            self.escribir("❌ " + error)
-            messagebox.showerror("Placas en la nube", error)
+            self._lista_nube = None
+            self._nube_error = error
+            if not silencioso:
+                self.escribir("❌ " + error)
+                messagebox.showerror("Placas en la nube", error)
+            self.refrescar_botones()
             return
-        if not lista:
-            self.escribir("⚠️ No hay ninguna placa registrada en la nube todavía (una placa aparece cuando se conecta por primera vez).")
-            self.cb_nube.config(values=[])
-            self.var_nube.set("")
-            return
+        self._nube_error = ""
+        self._lista_nube = list(lista)
         self._nube_map = {}
         etiquetas = []
         for it in lista:
             n = str(it.get("n", ""))
             if not n:
                 continue
-            if it.get("fv") is None:
-                fw = "sin función de nube (grabar 1 vez)"
-            else:
-                fw = "firmware " + str(it.get("fv") or "?")
+            fw = "sin función de nube (grabar 1 vez)" if it.get("fv") is None else "firmware " + str(it.get("fv") or "?")
             et = f"{n}  {'🟢 en línea' if it.get('on') else '🔴 sin conexión'} · {fw}"
             self._nube_map[et] = n
             etiquetas.append(et)
-            self.escribir(("🟢 " if it.get("on") else "🔴 ") + f"{n}: " + ("en línea" if it.get("on") else "sin conexión") + " · " + fw)
+            if not silencioso:
+                self.escribir(("🟢 " if it.get("on") else "🔴 ") + f"{n}: " + ("en línea" if it.get("on") else "sin conexión") + " · " + fw)
         self.cb_nube.config(values=etiquetas)
         actual = self._nombre_ap()
         previa = [e for e in etiquetas if self._nube_map[e] == actual]
         if previa:
             self.var_nube.set(previa[0])
-        elif len(etiquetas) == 1:
-            self.var_nube.set(etiquetas[0])
-            self._al_elegir_nube()
-        else:
-            self.var_nube.set("")
-            self.escribir(f"☁️ Encontré {len(etiquetas)} placas: elegí a cuál mandarle la actualización en «Placa en la nube».")
+        elif not silencioso:
+            if not lista:
+                self.escribir("⚠️ No hay ninguna placa registrada en la nube todavía (una placa aparece cuando se conecta por primera vez).")
+                self.var_nube.set("")
+            elif len(etiquetas) == 1:
+                self.var_nube.set(etiquetas[0])
+                self._al_elegir_nube()
+            else:
+                self.var_nube.set("")
+                self.escribir(f"☁️ Encontré {len(etiquetas)} placas: elegí a cuál mandarle la actualización en «Placa».")
+        self.refrescar_botones()
 
     def _al_elegir_nube(self, _=None):
         """La placa elegida pasa a «Red AP (nombre)»: es la que se compila y a la que se le da la orden de actualizar."""
@@ -3518,6 +3616,7 @@ class App:
         matar_arbol(self.proc_actual)
 
     def reactivar_pasos(self):
+        self._forzar_cable = True        # vuelve a habilitar «Grabar placa NUEVA» aunque la placa ya se actualice por la nube
         self.cfg["hechos"] = {}
         guardar_config(self.cfg)
         self.refrescar_botones()
@@ -6018,6 +6117,7 @@ class App:
                         return
                     exito = True
                     self.ui(lambda: self.marcar("drive_ok", True))
+                    self.ui(lambda: self.marcar("nube", self.firma("ino")))
                     self.escribir(f"✅ Firmware «{fw_id}» publicado para la placa «{nombre}».")
                     orden = partes[4] if len(partes) >= 5 else ""
                     if ordenar and orden == "orden":
