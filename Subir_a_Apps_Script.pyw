@@ -2860,7 +2860,7 @@ class App:
         tk.Label(_bl, text="LUMIO", font=("Segoe UI", 24, "bold"), bg=BG, fg="#0e7490").pack(anchor="w")
         tk.Label(_bl, text="Control de luces, entradas y sensores con ESP32 · desde tu celular", font=("Segoe UI", 9),
                  bg=BG, fg="#7f8c8d").pack(anchor="w")
-        tk.Label(cab, text="v62", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
+        tk.Label(cab, text="v63", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
         tk.Frame(self.v, bg="#2980b9", height=2).grid(row=0, column=0, columnspan=2, sticky="sew", padx=12)
         self.lbl_asist = tk.Label(self.v, text="🧭 Revisando el estado...", font=("Segoe UI", 10, "bold"), bg="#ecf0f1",
                                   fg="#2c3e50", anchor="w", justify="left", wraplength=840, padx=10, pady=6)
@@ -4409,9 +4409,36 @@ class App:
     def clave_valida(self):
         c = self.var_clave.get()
         if len(c) < 4 or " " in c or "&" in c or "#" in c or "+" in c or "%" in c:
-            messagebox.showerror("Contraseña", "La contraseña web debe tener al menos 4 caracteres y no puede tener espacios ni los símbolos & # + %\n(el ESP32 la manda dentro de un enlace).")
+            if not c:
+                msg = ("👉 Falta escribir la CONTRASEÑA WEB.\n\n"
+                       "Es la misma que usás en tu otra PC (la de la página de tus luces).\n"
+                       "Te dejé marcado en amarillo el casillero donde va: escribila ahí y volvé a tocar el botón.")
+            else:
+                msg = ("La contraseña web debe tener al menos 4 caracteres y no puede tener espacios ni los símbolos & # + %\n"
+                       "(el ESP32 la manda dentro de un enlace).\n\n"
+                       "Te dejé marcado en amarillo el casillero para corregirla.")
+            self._resaltar_clave(True)
+            messagebox.showerror("Contraseña", msg)
+            self._resaltar_clave(True)
             return False
+        self._resaltar_clave(False)
         return True
+
+    def _resaltar_clave(self, si):
+        """Marca en amarillo (y deja el cursor) el casillero de la contraseña web hasta que se escriba una válida."""
+        try:
+            e = self.ent_clave
+            if si:
+                e.config(bg="#ffe08a", highlightthickness=2, highlightbackground="#e67e22", highlightcolor="#e67e22")
+                e.focus_set()
+                e.select_range(0, "end")
+                if not getattr(self, "_clave_trace", False):
+                    self._clave_trace = True
+                    self.var_clave.trace_add("write", lambda *_: self._resaltar_clave(False) if len(self.var_clave.get()) >= 4 else None)
+            else:
+                e.config(bg="white", highlightthickness=0)
+        except Exception:
+            pass
 
     def abrir_pines(self):
         w = tk.Toplevel(self.v)
