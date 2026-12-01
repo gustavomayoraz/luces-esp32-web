@@ -2854,7 +2854,7 @@ class App:
         tk.Label(_bl, text="LUMIO", font=("Segoe UI", 24, "bold"), bg=BG, fg="#0e7490").pack(anchor="w")
         tk.Label(_bl, text="Control de luces, entradas y sensores con ESP32 · desde tu celular", font=("Segoe UI", 9),
                  bg=BG, fg="#7f8c8d").pack(anchor="w")
-        tk.Label(cab, text="v55", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
+        tk.Label(cab, text="v56", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
         tk.Frame(self.v, bg="#2980b9", height=2).grid(row=0, column=0, columnspan=2, sticky="sew", padx=12)
         self.lbl_asist = tk.Label(self.v, text="🧭 Revisando el estado...", font=("Segoe UI", 10, "bold"), bg="#ecf0f1",
                                   fg="#2c3e50", anchor="w", justify="left", wraplength=840, padx=10, pady=6)
@@ -2984,6 +2984,8 @@ class App:
         self.var_nube = tk.StringVar(value="")
         self._nube_map = {}
         self._lista_nube = None
+        self._api_ok = True if self.cfg.get("api_ok") else None     # None = no se sabe; True = activada; False = desactivada
+        self._api_revisando = False
         self._nube_error = ""
         self._buscando_nube = False
         self._forzar_cable = False
@@ -3305,7 +3307,10 @@ class App:
                 if hecho and b.winfo_manager():
                     b.pack_forget()
                 elif not hecho and not b.winfo_manager():
-                    b.pack(fill="x", padx=6, pady=(2, 1), before=self.b_api)
+                    if self.b_api.winfo_manager():
+                        b.pack(fill="x", padx=6, pady=(2, 1), before=self.b_api)
+                    else:
+                        b.pack(fill="x", padx=6, pady=(2, 1))
         nombre = self.var_nombre.get().strip()
         ok_nuevo = (not self.ocupado) and req and login and nombre and nombre != h.get("nombre_creado")
         self.b_nuevo.config(state="normal" if ok_nuevo else "disabled", bg="#16a085" if ok_nuevo else "#95a5a6")
@@ -3313,6 +3318,18 @@ class App:
         if getattr(self, "b_renombrar", None) is not None:
             self.b_renombrar.config(state="disabled" if self.ocupado else "normal")
         self._botones_inteligentes(req, login, existen, h)
+        if self._api_ok is True:
+            if self.b_api.winfo_manager():
+                self.b_api.pack_forget()
+        else:
+            if not self.b_api.winfo_manager():
+                self.b_api.pack(anchor="w", padx=6, pady=(2, 3))
+            if self._api_ok is False:
+                self.b_api.config(text="⚠️ Activar API de Apps Script (está desactivada)", bg="#f39c12", fg="white",
+                                  font=("Segoe UI", 8, "bold"))
+            else:
+                self.b_api.config(text="⚙️ Activar API de Apps Script (1 vez)", bg="#f0f0f0", fg="black",
+                                  font=("Segoe UI", 8))
         self.b_cancel.config(state="normal" if self.ocupado else "disabled",
                              bg="#7f8c8d" if self.ocupado else "#95a5a6")
 
@@ -3388,11 +3405,64 @@ class App:
             return r(f"⏳ Firmware nuevo publicado, pero «{n}» está sin conexión: lo instala cuando se conecte.", NARANJA, estado)
         return r(f"✅ «{n}» está al día. Si cambiás pines, sensores o nombres, tocá «☁️ Actualizar TODO por la nube».", VERDE, estado)
 
+    def verificar_api(self):
+        """Mira si la API de Apps Script está activada en la cuenta (con el permiso que ya guardó clasp). Si lo está, se esconde el botón."""
+        if self._api_revisando or not self.login_ok:
+            return
+        sid = self.var_script.get().strip()
+        if not sid:
+            return
+        self._api_revisando = True
+
+        def tarea():
+            import urllib.parse
+            import urllib.error
+            res = None
+            try:
+                ruta = os.path.join(os.path.expanduser("~"), ".clasprc.json")
+                with open(ruta, "r", encoding="utf-8") as f:
+                    d = json.load(f)
+                tk_ = (d.get("tokens") or {}).get("default") or d.get("token") or {}
+                if tk_.get("refresh_token") and tk_.get("client_id") and tk_.get("client_secret"):
+                    datos = urllib.parse.urlencode({"client_id": tk_["client_id"], "client_secret": tk_["client_secret"],
+                                                    "refresh_token": tk_["refresh_token"], "grant_type": "refresh_token"}).encode()
+                    with urllib.request.urlopen(urllib.request.Request("https://oauth2.googleapis.com/token", data=datos), timeout=20) as r:
+                        acceso = json.loads(r.read().decode("utf-8")).get("access_token")
+                    if acceso:
+                        req = urllib.request.Request(f"https://script.googleapis.com/v1/projects/{urllib.parse.quote(sid, safe='')}",
+                                                     headers={"Authorization": "Bearer " + acceso})
+                        try:
+                            with urllib.request.urlopen(req, timeout=20) as r:
+                                res = True
+                        except urllib.error.HTTPError as e:
+                            cuerpo = (e.read() or b"").decode("utf-8", "replace")
+                            if "has not enabled the Apps Script API" in cuerpo or "SERVICE_DISABLED" in cuerpo or "has not been used" in cuerpo:
+                                res = False
+                            elif e.code in (200, 403, 404):
+                                res = True          # contestó por el proyecto (no por la API apagada): la API está activada
+            except Exception:
+                res = None
+            def fin():
+                self._api_revisando = False
+                if res is not None:
+                    self._api_ok = res
+                    if res and not self.cfg.get("api_ok"):
+                        self.cfg["api_ok"] = True
+                        guardar_config(self.cfg)
+                    elif res is False and self.cfg.get("api_ok"):
+                        self.cfg["api_ok"] = False
+                        guardar_config(self.cfg)
+                    self.refrescar_botones()
+            self.ui(fin)
+        threading.Thread(target=tarea, daemon=True).start()
+
     def _auto_nube(self):
         """Cada 30 s mira en silencio qué dice la nube de las placas (sin molestar con ventanas)."""
         try:
             if not self.ocupado and self.var_clave.get() and self.var_deploy.get().strip():
                 self.buscar_nube(silencioso=True)
+            if self._api_ok is not True:
+                self.verificar_api()
         except Exception:
             pass
         self.v.after(30000, self._auto_nube)
@@ -3643,6 +3713,8 @@ class App:
 
     def abrir_api(self):
         webbrowser.open("https://script.google.com/home/usersettings")
+        for ms in (20000, 60000, 120000):
+            self.v.after(ms, self.verificar_api)
 
     def ofrecer_api(self, texto):
         """Si el error es por la API de Apps Script desactivada, ofrece abrir la pagina para activarla."""
@@ -3877,6 +3949,7 @@ class App:
                 self.req_ok = bool(node and clasp)
                 self.login_ok = bool(logueado)
                 self.refrescar_botones()
+                self.verificar_api()
             self.ui(flags)
             self.set_estado("Listo." if (node and clasp and logueado) else "Faltan pasos: mirá los requisitos.")
         threading.Thread(target=tarea, daemon=True).start()
