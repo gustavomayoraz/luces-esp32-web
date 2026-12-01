@@ -2760,7 +2760,8 @@ def puertos_com():
                 # Se ignoran los puertos de Bluetooth y los puertos serie de la propia PC (placa madre, COM1/COM2:
                 # en el registro se llaman \\Device\\Serial0, Serial1...). Los adaptadores USB del ESP32 (CP210x,
                 # CH340, FTDI, USB nativo) tienen otros nombres y se siguen viendo.
-                if "bth" not in n and not re.match(r"^\\device\\serial\d+$", n):
+                # Ojo: algunos drivers CH340 también usan nombres «\\Device\\SerialN»; por eso solo se ignoran COM1 y COM2.
+                if "bth" not in n and not (re.match(r"^\\device\\serial\d+$", n) and str(valor).upper() in ("COM1", "COM2")):
                     res.append(str(valor))
         return sorted(set(res), key=lambda c: int(re.sub(r"\D", "", c) or 0))
     except Exception:
@@ -2853,7 +2854,7 @@ class App:
         tk.Label(_bl, text="LUMIO", font=("Segoe UI", 24, "bold"), bg=BG, fg="#0e7490").pack(anchor="w")
         tk.Label(_bl, text="Control de luces, entradas y sensores con ESP32 · desde tu celular", font=("Segoe UI", 9),
                  bg=BG, fg="#7f8c8d").pack(anchor="w")
-        tk.Label(cab, text="v52", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
+        tk.Label(cab, text="v53", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
         tk.Frame(self.v, bg="#2980b9", height=2).grid(row=0, column=0, columnspan=2, sticky="sew", padx=12)
         tk.Label(self.v, text="Hacé los pasos ① y ②; después usá ⚡ HACER TODO. Cada paso se habilita cuando el anterior terminó.",
                  font=("Segoe UI", 9), bg=BG, fg="#7f8c8d").grid(row=1, column=0, columnspan=2, pady=(0, 2))
