@@ -2860,7 +2860,7 @@ class App:
         tk.Label(_bl, text="LUMIO", font=("Segoe UI", 24, "bold"), bg=BG, fg="#0e7490").pack(anchor="w")
         tk.Label(_bl, text="Control de luces, entradas y sensores con ESP32 · desde tu celular", font=("Segoe UI", 9),
                  bg=BG, fg="#7f8c8d").pack(anchor="w")
-        tk.Label(cab, text="v59", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
+        tk.Label(cab, text="v60", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
         tk.Frame(self.v, bg="#2980b9", height=2).grid(row=0, column=0, columnspan=2, sticky="sew", padx=12)
         self.lbl_asist = tk.Label(self.v, text="🧭 Revisando el estado...", font=("Segoe UI", 10, "bold"), bg="#ecf0f1",
                                   fg="#2c3e50", anchor="w", justify="left", wraplength=840, padx=10, pady=6)
@@ -2900,7 +2900,7 @@ class App:
         tk.Entry(f, textvariable=self.var_deploy, width=9).pack(side="left", padx=2)
         fg_ = tk.Frame(datos, bg=BG); fg_.pack(fill="x", padx=6, pady=2)
         tk.Button(fg_, text="📝 Abrir en Google", command=self.abrir_en_google).pack(side="left", padx=2)
-        tk.Button(fg_, text="📋 Mis scripts", command=lambda: webbrowser.open("https://script.google.com/home")).pack(side="left", padx=2)
+        tk.Button(fg_, text="📋 Elegir mi script", command=self.elegir_script).pack(side="left", padx=2)
         self.b_nuevo = tk.Button(datos, text="🆕 Crear script NUEVO con ese nombre",
                                  command=self.crear_script_nuevo, bg="#16a085", fg="white", font=("Segoe UI", 8, "bold"))
         self.b_nuevo.pack(fill="x", padx=6, pady=(2, 4))
@@ -3859,7 +3859,110 @@ class App:
 
     def abrir_en_google(self):
         sid = self.var_script.get().strip()
-        webbrowser.open(f"https://script.google.com/home/projects/{sid}/edit" if sid else "https://script.google.com/home")
+        cuenta = (self.cfg.get("cuenta") or "").strip()
+        extra = f"?authuser={urllib.parse.quote(cuenta)}" if cuenta else ""      # abre con TU cuenta aunque el navegador tenga otra activa
+        webbrowser.open(f"https://script.google.com/home/projects/{sid}/edit{extra}" if sid else f"https://script.google.com/home{extra}")
+
+    def elegir_script(self):
+        """Lista los scripts de tu cuenta de Google (con clasp) y deja elegir uno: completa solo el ID del script y el de la publicación."""
+        if self.ocupado:
+            return
+        if not (self.req_ok and self.login_ok):
+            messagebox.showwarning("Elegir mi script", "Primero hacé el paso ① (instalar lo que falta) y el ② (conectar con Google).")
+            return
+
+        def tarea():
+            self.set_ocupado(True)
+            try:
+                self.set_estado("📋 Buscando tus scripts en Google...")
+                cod, txt = 1, ""
+                for cmd in ("clasp list", "clasp list-scripts"):
+                    cod, txt = self.ejecutar(cmd)
+                    if cod == 0 and "script.google.com" in (txt or ""):
+                        break
+                items = []
+                for linea in (txt or "").splitlines():
+                    m = re.match(r"^\W*(.*?)\s+-\s+https://script\.google\.com/d/([\w-]+)/", linea.strip())
+                    if m:
+                        items.append((m.group(1).strip(), m.group(2)))
+                if not items:
+                    self.set_estado("❌ No pude listar tus scripts (ver registro)")
+                    self.ui(lambda: messagebox.showerror("Elegir mi script", "No encontré scripts en tu cuenta (¿está conectada con Google? ¿activaste la API de Apps Script?).\n\n" + "\n".join((txt or "").strip().splitlines()[-5:])))
+                    return
+                self.set_estado("📋 Elegí tu script en la ventana.")
+                self.ui(lambda: self._dialogo_scripts(items))
+            finally:
+                self.set_ocupado(False)
+        threading.Thread(target=tarea, daemon=True).start()
+
+    def _dialogo_scripts(self, items):
+        w = tk.Toplevel(self.v)
+        w.title("📋 Mis scripts de Google")
+        w.transient(self.v)
+        w.grab_set()
+        tk.Label(w, text="Elegí el script que usa tu sistema de luces:", font=("Segoe UI", 10, "bold")).pack(padx=12, pady=(10, 4), anchor="w")
+        lb = tk.Listbox(w, width=52, height=min(12, max(4, len(items))), exportselection=False)
+        for nom, sid in items:
+            lb.insert("end", f"{nom}   ({sid[:8]}…)")
+        lb.pack(padx=12, pady=4)
+        actual = self.var_script.get().strip()
+        for i, (_, sid) in enumerate(items):
+            if sid == actual:
+                lb.selection_set(i)
+                break
+        else:
+            lb.selection_set(0)
+
+        def usar():
+            sel = lb.curselection()
+            if not sel:
+                return
+            nom, sid = items[sel[0]]
+            w.destroy()
+            self._usar_script(nom, sid)
+        fb = tk.Frame(w)
+        fb.pack(pady=(4, 10))
+        tk.Button(fb, text="✅ Usar este", command=usar, bg="#27ae60", fg="white", font=("Segoe UI", 9, "bold")).pack(side="left", padx=4)
+        tk.Button(fb, text="Cancelar", command=w.destroy).pack(side="left", padx=4)
+        lb.bind("<Double-Button-1>", lambda _e: usar())
+
+    def _usar_script(self, nombre, sid):
+        """Pone el script elegido y busca su publicación (aplicación web) para completar también ese ID."""
+        self.var_script.set(sid)
+        self.var_nombre.set(nombre)
+        self.escribir(f"📋 Script elegido: «{nombre}» ({sid}). Busco su publicación...")
+
+        def tarea():
+            self.set_ocupado(True)
+            tmp = tempfile.mkdtemp(prefix="elegir_script_")
+            dep = ""
+            try:
+                with open(os.path.join(tmp, ".clasp.json"), "w", encoding="utf-8") as f:
+                    json.dump({"scriptId": sid, "rootDir": "."}, f)
+                _, lista = self.ejecutar("clasp deployments", cwd=tmp)
+                mejor = -1
+                for linea in (lista or "").splitlines():
+                    m = re.search(r"(AKfy[\w-]{20,})\s+@(\d+)", linea)
+                    if m and int(m.group(2)) > mejor:
+                        mejor, dep = int(m.group(2)), m.group(1)
+            except Exception as e:
+                self.escribir(f"ERROR: {e}")
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+                self.set_ocupado(False)
+
+            def fin():
+                if dep:
+                    self.var_deploy.set(dep)
+                    self.escribir(f"✅ Publicación encontrada: {dep[:12]}… Tocá «🌐 Solo web» para comprobar y «☁️ Buscar» para ver tus placas.")
+                    self.set_estado("✅ Script elegido y publicación encontrada")
+                else:
+                    self.var_deploy.set("")
+                    self.escribir("⚠️ Ese script todavía no tiene una publicación (aplicación web). Tocá «🌐 Solo web» para publicarla.")
+                    self.set_estado("⚠️ Script elegido, sin publicación todavía")
+                self.guardar()
+            self.ui(fin)
+        threading.Thread(target=tarea, daemon=True).start()
 
     def copiar_url(self):
         self.v.clipboard_clear()
