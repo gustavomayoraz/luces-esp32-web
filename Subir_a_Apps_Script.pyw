@@ -14,6 +14,7 @@ import traceback
 import json
 import os
 import urllib.request
+import urllib.parse
 import queue
 import re
 import shutil
@@ -2862,7 +2863,7 @@ class App:
         tk.Label(_bl, text="LUMIO", font=("Segoe UI", 24, "bold"), bg=BG, fg="#0e7490").pack(anchor="w")
         tk.Label(_bl, text="Control de luces, entradas y sensores con ESP32 · desde tu celular", font=("Segoe UI", 9),
                  bg=BG, fg="#7f8c8d").pack(anchor="w")
-        tk.Label(cab, text="v78", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
+        tk.Label(cab, text="v79", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
         tk.Frame(self.v, bg="#2980b9", height=2).grid(row=0, column=0, columnspan=2, sticky="sew", padx=12)
         self.lbl_asist = tk.Label(self.v, text="🧭 Revisando el estado...", font=("Segoe UI", 10, "bold"), bg="#ecf0f1",
                                   fg="#2c3e50", anchor="w", justify="left", wraplength=840, padx=10, pady=6)
@@ -3013,6 +3014,7 @@ class App:
         self._lista_nube = None
         self._api_ok = True if self.cfg.get("api_ok") else None     # None = no se sabe; True = activada; False = desactivada
         self._api_revisando = False
+        self._drive_esperando = False
         self._nube_error = ""
         self._buscando_nube = False
         self._forzar_cable = False
@@ -3896,8 +3898,8 @@ class App:
         if "enabled the Apps Script API" in (texto or "") or "Apps Script API" in (texto or ""):
             def f():
                 if messagebox.askyesno("Falta activar la API de Apps Script",
-                                       "En esta cuenta de Google la API de Apps Script está desactivada.\n\n"
-                                       "Se abre la página: activá el interruptor, esperá 2 a 5 minutos y repetí el paso.\n\n¿Abrir la página ahora?"):
+                                       "Falta un interruptor en tu cuenta de Google (una sola vez).\n\n"
+                                       "Se abre una página: activá «API de Google Apps Script» y listo. El programa lo detecta solo (puede tardar unos minutos).\n\n¿Abrir la página?"):
                     self.abrir_api()
             self.ui(f)
 
@@ -6697,20 +6699,66 @@ class App:
         sid = self.var_script.get().strip()
         webbrowser.open(f"https://script.google.com/d/{sid}/edit" if sid else "https://script.google.com/home")
 
+    def _url_autorizar(self):
+        dep = (self.cfg.get("deployment_id") or "").strip()
+        return f"https://script.google.com/macros/s/{dep}/exec?a=autorizar" if dep else ""
+
+    def _drive_autorizado(self):
+        """Pregunta al script (sin molestar) si ya tiene permiso a Drive. True/False; None si no se pudo saber."""
+        url = self._url_autorizar()
+        if not url:
+            return None
+        try:
+            with urllib.request.urlopen(url, timeout=40) as r:
+                return "Drive autorizado" in r.read().decode("utf-8", "replace")
+        except Exception:
+            return None
+
     def _aviso_drive(self, extra=""):
-        """Explica el permiso a Drive (se da UNA sola vez desde el editor de Apps Script)."""
-        def f():
-            if messagebox.askyesno(
-                    "Permiso a Google Drive (una sola vez)",
-                    (extra + "\n\n" if extra else "") +
-                    "Para guardar el firmware en tu Drive, el script de Google necesita tu permiso (una sola vez):\n\n"
-                    "1) Se abre el editor de Apps Script.\n"
-                    "2) Arriba, en la lista de funciones, elegí «autorizarDrive» y tocá ▶ Ejecutar.\n"
-                    "3) «Revisar permisos» → tu cuenta → «Avanzado» → «Ir a ... (no seguro)» → «Permitir».\n\n"
-                    "Hasta que lo hagas, la página y los ESP32 pueden dar error de autorización.\n\n"
-                    "¿Abro el editor ahora?", parent=self.v):
-                self._abrir_editor_script()
-        self.ui(f)
+        """Permiso a Drive, lo mas simple posible: comprueba solo; si falta, abre UNA pagina de Google y espera a que lo des."""
+        if self._drive_esperando:
+            return
+        self._drive_esperando = True
+
+        def tarea():
+            try:
+                if self._drive_autorizado():
+                    self.ui(lambda: self.marcar("drive_ok", True))
+                    return
+                def pregunta():
+                    ok = messagebox.askyesno(
+                        "Un permiso de Google (una sola vez)",
+                        (extra + "\n\n" if extra else "") +
+                        "Se abre una página de Google. Solo tocá, en este orden:\n\n"
+                        "   1) «Revisar permisos»  y elegí tu cuenta\n"
+                        "   2) «Avanzado»  y después  «Ir a ... (no seguro)»\n"
+                        "   3) «Permitir»\n\n"
+                        "Cuando termines, el programa lo detecta solo.\n\n¿Abrir la página?", parent=self.v)
+                    if ok:
+                        cuenta = (self.cfg.get("cuenta") or "").strip()
+                        url = self._url_autorizar()
+                        webbrowser.open(url + (f"&authuser={urllib.parse.quote(cuenta)}" if cuenta else ""))
+                    return ok
+                ev = threading.Event()
+                res = {}
+                def f():
+                    res["ok"] = pregunta()
+                    ev.set()
+                self.ui(f)
+                ev.wait()
+                if not res.get("ok"):
+                    return
+                self.escribir("⏳ Esperando que des el permiso en la página de Google (lo detecto solo)...")
+                for _ in range(60):                       # hasta 5 minutos
+                    time.sleep(5)
+                    if self._drive_autorizado():
+                        self.escribir("✅ Permiso a Drive listo. Ya no hay que hacer nada más.")
+                        self.ui(lambda: self.marcar("drive_ok", True))
+                        return
+                self.escribir("⚠️ No detecté el permiso todavía. Cuando lo des, volvé a tocar el botón que estabas usando.")
+            finally:
+                self._drive_esperando = False
+        threading.Thread(target=tarea, daemon=True).start()
 
     def _subir_bin(self, ruta_bin, dep, clave, nombre, fw_id, ordenar=False):
         """Sube el .bin al script de Google (que lo guarda en Drive). Devuelve el texto de respuesta."""
