@@ -2863,7 +2863,7 @@ class App:
         tk.Label(_bl, text="LUMIO", font=("Segoe UI", 24, "bold"), bg=BG, fg="#0e7490").pack(anchor="w")
         tk.Label(_bl, text="Control de luces, entradas y sensores con ESP32 · desde tu celular", font=("Segoe UI", 9),
                  bg=BG, fg="#7f8c8d").pack(anchor="w")
-        tk.Label(cab, text="v79", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
+        tk.Label(cab, text="v80", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
         tk.Frame(self.v, bg="#2980b9", height=2).grid(row=0, column=0, columnspan=2, sticky="sew", padx=12)
         self.lbl_asist = tk.Label(self.v, text="🧭 Revisando el estado...", font=("Segoe UI", 10, "bold"), bg="#ecf0f1",
                                   fg="#2c3e50", anchor="w", justify="left", wraplength=840, padx=10, pady=6)
@@ -3060,9 +3060,12 @@ class App:
                                      font=bf, bg="#2c3e50", fg="white")
         self.b_wifi_nube.pack(fill="x", padx=6, pady=(0, 4))
         # Cuadro de USB: solo para la primera vez de una placa nueva
-        self.b_hacer = tk.Button(ar, text="⚡ Grabar placa NUEVA (primera vez)", command=self.hacer_todo,
+        fhacer = tk.Frame(ar, bg=BG); fhacer.pack(fill="x", padx=6, pady=(2, 5))
+        self.b_hacer = tk.Button(fhacer, text="⚡ Grabar placa NUEVA (primera vez)", command=self.hacer_todo,
                                  font=("Segoe UI", 10, "bold"), bg="#2c3e50", fg="white")
-        self.b_hacer.pack(fill="x", padx=6, pady=(2, 5))
+        self.b_hacer.pack(side="left", fill="x", expand=True)
+        tk.Button(fhacer, text="↺ Reactivar", command=self.reactivar_pasos, font=("Segoe UI", 8),
+                  bg="#f39c12", fg="white").pack(side="left", padx=(4, 0), fill="y")
         for _b in (self.b_instalar, self.b_login, self.b_hacer, self.b_todonube, self.b_solonube, self.b_publicar, self.b_renom_nube, self.b_wifi_nube):
             _b.config(disabledforeground="#ecf0f1")      # que el texto se lea aunque el botón esté deshabilitado
         self.base_pasos = {b: (b.cget("text"), b.cget("bg")) for b in
@@ -3083,7 +3086,6 @@ class App:
         self.b_cancel = tk.Button(fbarra, text="⛔ Cancelar", command=self.cancelar_tarea,
                                   font=("Segoe UI", 8, "bold"), bg="#95a5a6", fg="white", state="disabled")
         self.b_cancel.pack(side="right", padx=(4, 0))
-        tk.Button(fbarra, text="↺ Reactivar", command=self.reactivar_pasos, font=("Segoe UI", 8)).pack(side="right", padx=4)
         self.barra = ttk.Progressbar(fbarra, mode="indeterminate")
         self.barra.pack(side="left", fill="x", expand=True)
         self.prog_activo = False
