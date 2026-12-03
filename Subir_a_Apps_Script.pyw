@@ -2860,7 +2860,7 @@ class App:
         tk.Label(_bl, text="LUMIO", font=("Segoe UI", 24, "bold"), bg=BG, fg="#0e7490").pack(anchor="w")
         tk.Label(_bl, text="Control de luces, entradas y sensores con ESP32 · desde tu celular", font=("Segoe UI", 9),
                  bg=BG, fg="#7f8c8d").pack(anchor="w")
-        tk.Label(cab, text="v75", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
+        tk.Label(cab, text="v76", font=("Segoe UI", 8, "bold"), bg=BG, fg="#8e44ad").pack(side="right", anchor="ne")
         tk.Frame(self.v, bg="#2980b9", height=2).grid(row=0, column=0, columnspan=2, sticky="sew", padx=12)
         self.lbl_asist = tk.Label(self.v, text="🧭 Revisando el estado...", font=("Segoe UI", 10, "bold"), bg="#ecf0f1",
                                   fg="#2c3e50", anchor="w", justify="left", wraplength=840, padx=10, pady=6)
@@ -7056,7 +7056,7 @@ uvbMFdWaW0DmIy37VPx3EsLsOe8y9a8oK9w4Th5nvbfzYK48Bf7riH2GCtlBkS8zcUt1oMVAR7+VQl30
 """,
     "Pagina.html": """
 eNrdfeuPG1d253f9FaVSPGKNSYpkN/vBVrcjy/JIa71iyTPY1QhGkSw2yyKraFaxH24LSD5ssB8CDHaSXSSDBFl/2M0G2QAJBsgukg8BrP/E/0DyJ+zvnHPv
-rXuriuyW7Alm1w+JVXXrPs4997zPqdvXP3py9/m/f3rPm+bz2dG129dbLe/pwzuPnz94+PDO548+e/j8gXeyteu1WnhIbbxZmBwf+lHm040oHOOvYZhFXh4u
+rXuriuyW7Alm1w+JVXXrPs4997zPqdvXP3py9/m/f3rPm+bz2dG129dbLe/pwzuPnz94+PDO548+e/j8gXeytee1WnhIbbxZmBwf+lHm040oHOOvYZhFXh4u
 j6P80P88Txf0bB7loTeahsuM7q7ySWvP3E7CeXTon8TR6SJd5r43SpM8StDsNB7n08NxdBKPohZfNL04ifM4nLWyUTiLDrvUSZafz6Kja543WKZpftFqDY+7
 gxud3c6wu3NAV73BjW6nO9raw9UoXI4Hy+Nh2Oj1+039f7uzG6iHQ3na3d5rdne2mt297Wa716On+Vk+uDHpTvqTfVxlq+HgRrg17I5okHA0Gtzo9cZbUYSr
 9NXgxtb2eGufGs7DGV7b2+3udulRgovhcNLb5vHmixRTHXZ7vQ71Mpur0Xu7zd4+/dfeCeQBjR2NwlFIY6fz4TIcdLydxZnX6+EPfqvTpH/bvb3gNaDxu/No
@@ -7211,25 +7211,25 @@ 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
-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
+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
 """,
     "luces_esp32_google_lcd.ino": """
 eNrdvelWG2m2Nvifqwirjo0iLYQkwOmUDF4yYJsupsNg11dONyuQAlBaUpAREjbG1E31JfSN9bP3fseIkMCVdbq/1WQapIh3HvY8LC8Hh7vd/ZOd3d3u2d7p
@@ -7516,9 +7516,9 @@ def plantilla(nombre):
     return zlib.decompress(base64.b64decode("".join(_PLANTILLAS[nombre].split()))).decode("utf-8")
 
 
-MARCAS_PLANTILLA = {"Codigo.gs": "PLANTILLA_MULTI v32", "Pagina.html": "PLANTILLA_MULTI v37",
+MARCAS_PLANTILLA = {"Codigo.gs": "PLANTILLA_MULTI v32", "Pagina.html": "PLANTILLA_MULTI v38",
                     ARCHIVO_INO: "PLANTILLA_MULTI v36"}
-MARCA_PLANTILLA = "PLANTILLA_MULTI v50"
+MARCA_PLANTILLA = "PLANTILLA_MULTI v51"
 
 
 def asegurar_archivos(carpeta, forzar=False):
