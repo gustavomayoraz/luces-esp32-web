@@ -3072,6 +3072,7 @@ class App:
         if self._id_activo not in perf0:
             self._guardar_perfil()             # los pines actuales quedan guardados con el identificador de este ESP32
         self._perfil_activo = self._id_activo
+        self._foto_perfil()
         self.lbl_pines.config(text=self._texto_pines())
         self.var_apssid.trace_add("write", self._al_cambiar_nombre_ap)
 
@@ -3992,10 +3993,32 @@ class App:
     def _decidir_identidad(self, misma=None):
         """Antes de grabar por cable o WiFi: ¿es la misma placa (mantiene su identificador) o una placa nueva (identificador nuevo)?
         Devuelve False si el usuario cancela."""
+        foto = getattr(self, "_foto", None)
         self.guardar()
         perf = self.cfg.get("perfiles") or {}
         act = self._id_nube()
         pr = perf.get(act)
+        nom = self._nombre_ap()
+        if (misma is None and foto and foto[0] == act and foto[1].get("grabada") and foto[1].get("nombre")
+                and foto[1]["nombre"] != nom
+                and not any(k != act and (k == nom or v.get("nombre") == nom) for k, v in perf.items())):
+            viejo = foto[1]["nombre"]
+            r = messagebox.askyesnocancel(
+                "¿Placa nueva?",
+                f"En «Placa» está elegida «{viejo}» (ya grabada), pero le pusiste el nombre «{nom}».\n\n"
+                f"• Sí: «{nom}» es OTRA placa (nueva). Se crea con su propio identificador y «{viejo}» queda como estaba.\n"
+                f"• No: es la misma «{viejo}», solo le cambio el nombre a «{nom}».\n"
+                f"• Cancelar: no se graba nada.",
+                parent=self.v)
+            if r is None:
+                return False
+            if r:
+                self._nueva_identidad(copiar=True)
+                perf[act] = foto[1]                  # la placa original no pierde su configuración
+                guardar_config(self.cfg)
+                self.escribir(f"🆕 «{nom}» es una placa nueva; «{viejo}» quedó con su configuración de antes.")
+                return True
+            misma = True
         if pr is None or not pr.get("grabada"):
             self._nueva_identidad()                 # todavía no se grabó: identificador único desde cero
             return True
@@ -4259,6 +4282,13 @@ class App:
     def _nombre_ap(self):
         return self.var_apssid.get().strip() or "luces1"
 
+    def _foto_perfil(self, ident=None):
+        """Copia de cómo estaba guardada la placa elegida (antes de tocar nada): si después resulta que se cambió
+        el nombre para grabar OTRA placa, la original vuelve a quedar como estaba."""
+        ident = ident or self._id_nube()
+        pr = (self.cfg.get("perfiles") or {}).get(ident)
+        self._foto = (ident, json.loads(json.dumps(pr))) if pr else None
+
     def _guardar_perfil(self):
         """Guarda los pines actuales con el nombre del ESP32 elegido (Red AP)."""
         perf = self.cfg.setdefault("perfiles", {})
@@ -4320,6 +4350,7 @@ class App:
         self.var_tr.set(bool(pr.get("tiempo_real", False)))       # los perfiles viejos no lo traen: queda apagado
         self._pintar_tr()
         self._perfil_activo = n
+        self._foto_perfil(n)
         self.lbl_pines.config(text=self._texto_pines())
         if aviso:
             self.escribir(f"🔌 Pines de {n} cargados ({resumen_pines(base)}).")
@@ -6121,6 +6152,7 @@ class App:
         pr_ = (self.cfg.get("perfiles") or {}).get(self._id_nube())
         if pr_ is not None:
             pr_["grabada"] = True
+            self._foto_perfil()
         # Identificador de ESTA compilacion: la placa lo informa a la nube y asi la pagina sabe que version tiene instalada
         self.fw_id = time.strftime("%Y%m%d-%H%M%S")
         t, _ = reemplazar_const(t, r"const\s+char\*\s+FW_ID", self.fw_id)
@@ -6379,6 +6411,12 @@ class App:
                 while True:
                     cod, txt = self.ejecutar(f'"{cli}" upload -p {destino}{extra} --fqbn {FQBN} --input-dir "{obj}" "{sk}"')
                     if cod == 0:
+                        break
+                    if (not por_wifi) and "hash of data verified" in txt.lower() and re.search(r"serial exception|cannot configure port|could not open port|no existe", txt, re.I):
+                        # placas con USB propio (S2, S3, C3...): al reiniciarse el puerto desaparece y esptool lo toma como error,
+                        # pero el programa ya quedó grabado y verificado
+                        self.escribir("ℹ️ El programa quedó grabado y verificado. El aviso del puerto es normal en placas con USB propio: "
+                                      "al reiniciarse, el puerto cambia. Si la placa no arranca sola, apretá RST.")
                         break
                     if por_wifi:
                         self.escribir("Falló la grabación por WiFi. Revisá que sea la misma red, que el ESP32 ya tenga el programa v15 y la contraseña web; si no, usá el cable USB.")
