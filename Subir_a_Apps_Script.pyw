@@ -1625,6 +1625,7 @@ CONFIG_DEFECTO = {
     "wifi_ssid": "",
     "tiempo_real": True,
     "wifi_pass": "",
+    "redes_wifi": [],
     "ap_ssid": "luces1",
     "ap_pass": "",
     "rele_bajo": "ALTO",
@@ -2932,6 +2933,19 @@ class App:
             open(os.path.join(DIR_APP, "registro_programa.txt"), "w", encoding="utf-8").close()
         except Exception:
             pass
+        if not self.cfg.get("redes_wifi_ini"):
+            # primera vez con la lista de redes: arranca con el WiFi que ya usan tus placas
+            vistas, lista = set(), list(self.cfg.get("redes_wifi") or [])
+            for r in lista:
+                vistas.add(r.get("s"))
+            fuentes = [self.cfg] + [pr for pr in (self.cfg.get("perfiles") or {}).values() if isinstance(pr, dict)]
+            for d in fuentes:
+                s_ = str(d.get("wifi_ssid") or "")
+                if s_.strip() and s_ not in vistas and s_ != "NOMBRE_DE_TU_WIFI":
+                    vistas.add(s_)
+                    lista.append({"s": s_, "p": str(d.get("wifi_pass") or ""), "f": ""})
+            self.cfg["redes_wifi"] = lista
+            self.cfg["redes_wifi_ini"] = True
         self.cola = queue.Queue()
         self.ocupado = False
         self.proc_actual = None
@@ -3137,13 +3151,15 @@ class App:
         seg.grid(row=0, column=0, sticky="n", padx=(0, 6))
         self.ent_clave = self._campo(seg, "Contraseña web", self.var_clave, True)
         self.ent_wpass = None
-        self._campo(seg, "Nombre del WiFi", self.var_ssid, False)
+        self._campo_redes(seg)
         self.ent_wpass = self._campo(seg, "Clave del WiFi", self.var_wpass, True)
         self.ent_appass = self._campo(seg, "Clave red propia", self.var_appass, True)
         tk.Checkbutton(seg, text="Mostrar contraseñas", variable=self.var_ver, bg=BG,
                        command=self._mostrar).pack(anchor="w", padx=6)
         tk.Label(seg, text="• Contraseña web: la que pide la página en el celular.\n"
                            "• WiFi de la casa: tiene que ser de 2,4 GHz.\n"
+                           "• Las redes con las que una placa se conectó bien quedan guardadas: elegilas en ▾ y la clave "
+                           "se pone sola; 🗑️ borra la elegida de la lista.\n"
                            "• Red propia: la que arma la placa con su nombre cuando no encuentra el WiFi "
                            "(clave de 8 letras o más; vacía = abierta).",
                  font=("Segoe UI", 8), bg=BG, fg=GRIS, justify="left", wraplength=330).pack(anchor="w", padx=6, pady=(2, 4))
@@ -3308,6 +3324,106 @@ class App:
         e = tk.Entry(f, textvariable=var, width=22, show="●" if oculto else "")
         e.pack(side="left", padx=2)
         return e
+
+    # ---------- redes WiFi guardadas (las que alguna placa usó con éxito) ----------
+    def _redes(self):
+        """Lista de redes guardadas: [{"s": nombre, "p": clave, "f": fecha}], la más reciente primero."""
+        out = []
+        for r in self.cfg.get("redes_wifi") or []:
+            if isinstance(r, dict) and str(r.get("s") or "").strip():
+                out.append(r)
+        return out
+
+    def _campo_redes(self, padre):
+        f = tk.Frame(padre, bg="#f8f9fa"); f.pack(fill="x", padx=6, pady=2)
+        tk.Label(f, text="Nombre del WiFi", width=14, anchor="w", bg="#f8f9fa").pack(side="left")
+        self.cb_ssid = ttk.Combobox(f, textvariable=self.var_ssid, width=19)
+        self.cb_ssid.pack(side="left", padx=2)
+        self.b_borrar_red = tk.Button(f, text="🗑️", command=self._borrar_red, padx=2, pady=0,
+                                      font=("Segoe UI", 8))
+        self.b_borrar_red.pack(side="left")
+        self.cb_ssid.bind("<<ComboboxSelected>>", lambda e: self._red_elegida())
+        self.cb_ssid.bind("<KeyRelease>", lambda e: self._red_elegida() if e.keysym not in ("Tab", "Shift_L", "Shift_R") else None)
+        self.cb_ssid.bind("<FocusOut>", lambda e: self._red_elegida())
+        self._refrescar_redes()
+
+    def _refrescar_redes(self):
+        if getattr(self, "cb_ssid", None) is None:
+            return
+        nombres = [r["s"] for r in self._redes()]
+        self.cb_ssid.config(values=nombres)
+        try:
+            self.b_borrar_red.config(state="normal" if nombres else "disabled")
+        except tk.TclError:
+            pass
+
+    def _red_elegida(self):
+        """Si el nombre escrito o elegido es una red guardada, pone su clave."""
+        s = self.var_ssid.get()
+        for r in self._redes():
+            if r["s"] == s:
+                if self.var_wpass.get() != r.get("p", ""):
+                    self.var_wpass.set(r.get("p", ""))
+                return True
+        return False
+
+    def recordar_red(self, ssid, clave, motivo=""):
+        """Guarda una red a la que una placa se conectó bien (si ya estaba, actualiza la clave y la sube al principio)."""
+        ssid = str(ssid or "")
+        if not ssid.strip():
+            return
+        lista = [r for r in self._redes() if r["s"] != ssid]
+        nueva = not any(r["s"] == ssid for r in self._redes())
+        lista.insert(0, {"s": ssid, "p": clave or "", "f": time.strftime("%d/%m/%Y %H:%M")})
+        self.cfg["redes_wifi"] = lista[:40]
+        guardar_config(self.cfg)
+        self._refrescar_redes()
+        if nueva:
+            self.escribir(f"💾 Guardé la red WiFi «{ssid}» en la lista de redes{(' (' + motivo + ')') if motivo else ''}. "
+                          "La elegís en «Nombre del WiFi» (📶 WiFi y contraseñas) y la clave se pone sola.")
+
+    def _borrar_red(self):
+        redes = self._redes()
+        if not redes:
+            return
+        s = self.var_ssid.get()
+        if not any(r["s"] == s for r in redes):
+            messagebox.showinfo("Redes guardadas",
+                                "Elegí en la lista «Nombre del WiFi» la red guardada que querés borrar y volvé a tocar 🗑️.\n\n"
+                                "Redes guardadas:\n   " + "\n   ".join(r["s"] for r in redes))
+            return
+        if not messagebox.askyesno("Borrar red guardada",
+                                   f"¿Borrar «{s}» de la lista de redes guardadas?\n\n"
+                                   "Solo se saca de la lista del programa: no cambia nada en las placas."):
+            return
+        self.cfg["redes_wifi"] = [r for r in redes if r["s"] != s]
+        guardar_config(self.cfg)
+        self._refrescar_redes()
+        self.escribir(f"🗑️ Saqué «{s}» de las redes guardadas.")
+
+    def _vigilar_red_tras_grabar(self, ident, ssid, clave):
+        """Después de grabar por USB una placa NUEVA: si aparece en línea en la nube, el WiFi que se le grabó anduvo."""
+        dep = self.var_deploy.get().strip()
+        k = self.var_clave.get()
+        if not (dep and k and ident and ssid):
+            return
+
+        def tarea():
+            import urllib.parse
+            fin = time.time() + 240
+            while time.time() < fin:
+                time.sleep(15)
+                try:
+                    url = f"https://script.google.com/macros/s/{dep}/exec?a=lista&k={urllib.parse.quote(k, safe='')}"
+                    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) LUMIO"})
+                    with urllib.request.urlopen(req, timeout=40) as rr:
+                        lista = json.loads(rr.read().decode("utf-8", "replace").lstrip() or "[]")
+                except Exception:
+                    continue
+                if any(str(it.get("n")) == ident and it.get("on") for it in lista if isinstance(it, dict)):
+                    self.ui(lambda: self.recordar_red(ssid, clave, "la placa nueva se conectó con ella"))
+                    return
+        threading.Thread(target=tarea, daemon=True).start()
 
     def _mostrar(self):
         c = "" if self.var_ver.get() else "●"
@@ -4347,6 +4463,8 @@ class App:
                     "id_activo": getattr(self, "_id_activo", None) or "",
                     "hechos": self.cfg.get("hechos") or {},
                     "cuenta": self.cfg.get("cuenta", ""),
+                    "redes_wifi": self.cfg.get("redes_wifi") or [],
+                    "redes_wifi_ini": True,
                     "placa": self.cfg.get("placa", PLACA_DEFECTO)}
         self._guardar_perfil()
         guardar_config(self.cfg)
@@ -4829,9 +4947,18 @@ class App:
                 poner("La placa no vio ninguna red. Probá de nuevo más tarde.", "#c0392b")
                 return
             for r in redes:
-                lb.insert("end", f"{'🔒' if r.get('c') else '🔓'}  {r.get('s')}   ·   señal {max(0, min(100, 2 * (int(r.get('r', -100)) + 100)))}%")
+                lb.insert("end", f"{'💾' if any(g['s'] == r.get('s') for g in self._redes()) else ('🔒' if r.get('c') else '🔓')}  {r.get('s')}   ·   señal {max(0, min(100, 2 * (int(r.get('r', -100)) + 100)))}%")
             lb.selection_set(0)
-            poner("Redes que ve la placa donde está instalada. Elegí una y escribí su clave:", "#27ae60")
+            guardadas = {r["s"]: r.get("p", "") for r in self._redes()}
+
+            def al_elegir(_=None):
+                sel = lb.curselection()
+                if sel and est["redes"][sel[0]].get("s") in guardadas:
+                    var_pw.set(guardadas[est["redes"][sel[0]].get("s")])
+            lb.bind("<<ListboxSelect>>", al_elegir)
+            al_elegir()
+            poner("Redes que ve la placa donde está instalada. Elegí una y escribí su clave"
+                  + (" (💾 = guardada: la clave se pone sola):" if guardadas else ":"), "#27ae60")
             b_ok.config(state="normal", bg="#27ae60")
             ent.focus_set()
 
@@ -4866,6 +4993,7 @@ class App:
                         if j.get("r") == "ok":
                             def exito():
                                 self.escribir(f"📶 «{nombre}» ahora usa el WiFi «{red['s']}».")
+                                self.recordar_red(red["s"], clave, f"«{nombre}» se conectó con ella")
                                 if self._id_nube() == ident:         # que los firmwares futuros ya traigan la red nueva
                                     self.var_ssid.set(red["s"]); self.var_wpass.set(clave)
                                     self.guardar()
@@ -6422,6 +6550,9 @@ class App:
             if self.cancelado_nombre:
                 return False
         sig_ino = self.firma("ino")
+        _conocida, _ficha = self._info_placa()
+        vigilar_red = (not por_wifi) and _conocida and _ficha is None   # placa que la nube todavía no conoce
+        red_grabada = (self.var_ssid.get(), self.var_wpass.get())
         primera = not (self.cfg.get("hechos") or {}).get("arduino")
         aviso = "Primero se prepara Arduino (soporte ESP32 y librerías: la primera vez tarda varios minutos).\n" if primera else ""
         if not (directo or sin_preguntas) and not messagebox.askyesno("Preparar y cargar", f"{aviso}Se va a actualizar el .ino con tus datos ({resumen_pines(self.cfg['pines'])}), compilarlo y grabarlo en el ESP32 {'por WiFi (' + puerto + ')' if por_wifi else 'por ' + puerto}.\n¿Seguimos?"):
@@ -6515,6 +6646,9 @@ class App:
                 self.ui(lambda: self.marcar("cargado", sig_ino))
                 self.ui(lambda: self.subir_perfil("placa grabada"))
                 self.escribir("✅ Listo: el ESP32 ya tiene el programa nuevo.")
+                if vigilar_red:
+                    ident_ = self._id_nube()
+                    self.ui(lambda: self._vigilar_red_tras_grabar(ident_, *red_grabada))
                 if getattr(self, "_renombrando_de", None):
                     self.ui(self._fin_renombrar)
             except Exception:
