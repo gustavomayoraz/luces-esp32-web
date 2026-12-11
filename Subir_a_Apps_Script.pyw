@@ -1335,6 +1335,118 @@ JO3j6P8HWai8b7beNlAAAAAASUVORK5CYIKfAfV/
 """
 
 
+class Ayuda:
+    """Cartelito amarillo que aparece al dejar el mouse quieto sobre un botón (tooltip)."""
+    def __init__(self, widget, texto, espera=500):
+        self.w, self.texto, self.espera = widget, texto, espera
+        self._id = None
+        self._tip = None
+        widget.bind("<Enter>", self._entrar, add="+")
+        widget.bind("<Leave>", self._salir, add="+")
+        widget.bind("<ButtonPress>", self._salir, add="+")
+
+    def _entrar(self, _=None):
+        self._cancelar()
+        self._id = self.w.after(self.espera, self._mostrar)
+
+    def _cancelar(self):
+        if self._id:
+            try:
+                self.w.after_cancel(self._id)
+            except tk.TclError:
+                pass
+            self._id = None
+
+    def _mostrar(self):
+        self._id = None
+        if self._tip is not None or not self.texto:
+            return
+        try:
+            x = self.w.winfo_rootx() + 12
+            y = self.w.winfo_rooty() + self.w.winfo_height() + 4
+            t = tk.Toplevel(self.w)
+            t.wm_overrideredirect(True)
+            try:
+                t.attributes("-topmost", True)
+            except tk.TclError:
+                pass
+            tk.Label(t, text=self.texto, bg="#fffbe6", fg="#2c3e50", font=("Segoe UI", 9), justify="left",
+                     wraplength=320, relief="solid", borderwidth=1, padx=7, pady=4).pack()
+            t.update_idletasks()
+            x = max(0, min(x, t.winfo_screenwidth() - t.winfo_reqwidth() - 4))
+            if y + t.winfo_reqheight() > t.winfo_screenheight() - 40:
+                y = self.w.winfo_rooty() - t.winfo_reqheight() - 4
+            t.wm_geometry(f"+{x}+{y}")
+            self._tip = t
+        except tk.TclError:
+            self._tip = None
+
+    def _salir(self, _=None):
+        self._cancelar()
+        if self._tip is not None:
+            try:
+                self._tip.destroy()
+            except tk.TclError:
+                pass
+            self._tip = None
+
+
+# Explicación corta de cada botón de la ventana principal (se busca por el texto con el que se crea el botón)
+AYUDAS = {
+    "☁️ Buscar": "Pregunta a Google qué placas hay y si están en línea. Llena la lista «Placa».",
+    "☁️ Actualizar TODO por la nube": "Manda a la placa elegida la página nueva y su programa nuevo, sin cable. "
+                                      "La placa se actualiza sola en 1 a 3 minutos.",
+    "🌐 Solo la página": "Sube solo la página del celular a Google. No toca la placa.",
+    "📦 Solo el programa de la placa": "Compila el programa de la placa y lo deja en la nube. La placa lo baja sola. "
+                                       "No toca la página.",
+    "⚡ Grabar placa NUEVA (primera vez)": "Para una placa nueva o que todavía no se actualiza por la nube: crea la página "
+                                          "y graba la placa por el cable USB (o por el WiFi de la casa).",
+    "↺ Reactivar": "Vuelve a habilitar los pasos que ya figuran como hechos, por si querés repetirlos.",
+    "🔄 Buscar": "Busca de nuevo en qué puerto USB está conectada la placa.",
+    "🔎 Buscar": "Busca en el WiFi de la casa las placas a las que se puede grabar sin cable.",
+    "📶 En vez de USB, grabar por el WiFi de la casa": "Tildado: graba la placa elegida en «ESP32 destino» por el WiFi. "
+                                                      "Sin tildar: graba por el cable USB.",
+    "⚡ TIEMPO REAL (rayito): que la placa responda al instante": "Recomendado. Con esto la página ve el estado al instante "
+                                                                  "y los botones responden enseguida.",
+    "📋 Copiar": "Copia el enlace de la página para pegarlo en el celular o en un mensaje.",
+    "🌐 Abrir": "Abre la página en el navegador de la PC.",
+    "🔌 Salidas, entradas y botón": "Elegí qué hace cada pin: luces/relés, entradas, botón externo, LED y relés del PCF8574.",
+    "📡 Sensores y reglas": "Agregá sensores (temperatura, 4-20 mA...) y reglas automáticas.",
+    "📚 Librerías": "Librerías de Arduino que necesitan los sensores. Normalmente no hace falta tocarlo.",
+    "Mostrar contraseñas": "Muestra u oculta las claves escritas en esta solapa.",
+    "🗑️": "Borra de la lista la red WiFi elegida.",
+    "✏️ Cambiarle el nombre": "Le cambia el nombre a la placa elegida, por la nube. Tiene que estar en línea.",
+    "📶 Cambiarle el WiFi": "Le manda a la placa elegida otra red WiFi y clave, por la nube. Tiene que estar en línea.",
+    "✏️ Renombrar y volver a grabar": "Le cambia el nombre a la placa y la vuelve a grabar por cable USB o por el WiFi de la casa.",
+    "①  Instalar lo que falta": "Instala Node.js y clasp, los programas que se usan para subir la página a Google.",
+    "②  Conectar con Google": "Abre el navegador para autorizar tu cuenta de Google (se hace una sola vez).",
+    "⚙️ Activar API de Apps Script (1 vez)": "Abre la página de Google donde se activa el permiso para subir scripts. Se hace una sola vez.",
+    "📂": "Elegí otra carpeta para los archivos del proyecto.",
+    "📝 Abrir en Google": "Abre tu script en la página de Google Apps Script.",
+    "📋 Elegir mi script": "Muestra tus scripts de Google para elegir cuál usar.",
+    "🆕 Crear script NUEVO con ese nombre": "Crea en Google un script nuevo con el nombre escrito arriba.",
+    "⛔ Cancelar": "Corta la tarea que se está haciendo ahora.",
+}
+
+
+def poner_ayudas(raiz, extra=None):
+    """Recorre la ventana y le pone su cartelito a cada botón que tenga explicación."""
+    textos = dict(AYUDAS)
+    textos.update(extra or {})
+    pend = [raiz]
+    while pend:
+        w = pend.pop()
+        pend.extend(w.winfo_children())
+        if isinstance(w, (tk.Button, tk.Checkbutton)) and not getattr(w, "_con_ayuda", False):
+            try:
+                t = w.cget("text").replace("✅ ", "", 1)
+            except tk.TclError:
+                continue
+            if t in textos:
+                Ayuda(w, textos[t])
+                w._con_ayuda = True
+
+
 def poner_icono(ventana):
     """Pone el icono en la ventana y en todas las que se abran desde ella. Si algo falla, sigue sin icono."""
     try:
@@ -3294,6 +3406,11 @@ class App:
             var.trace_add("write", lambda *_: self.refrescar_botones())
         self.refrescar_botones()
 
+        poner_ayudas(self.v)
+        for _w, _t in ((self.cb_nube, "La placa con la que vas a trabajar. Al elegirla se carga su configuración."),
+                       (self.cb_puerto, "Puerto USB donde está enchufada la placa (se detecta solo)."),
+                       (self.cb_host, "Placa a la que se graba por el WiFi de la casa (tocá 🔎 Buscar para verlas).")):
+            Ayuda(_w, _t)
         self.v.protocol("WM_DELETE_WINDOW", self.cerrar)
         self._bombear()
         self.v.update_idletasks()
