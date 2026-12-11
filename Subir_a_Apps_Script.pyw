@@ -1445,9 +1445,11 @@ PLACAS["ESP32-C6 DevKitC-1 (32 pines)"] = (
      "GPIO13 · USB", "GPIO12 · USB", "GND", "NC"])
 # ESP32-S2 Mini (Lolin/Wemos): 4 filas de 8 (dos por lado). Se muestra la fila de afuera y debajo la de adentro.
 PLACAS["ESP32-S2 Mini (Lolin/Wemos)"] = (
-    ["EN · reset", 3, 5, 7, 9, 11, 12, "3V3", "· fila interior ·", 1, 2, 4, 6, 8, 10, 13, 14],
+    ["EN · reset", 3, 5, 7, 9, 11, 12, "3V3", "· fila interior ·", 1, 2, 4, 6, 8, 10, 13, 14,
+     "· botones de la placa ·", "GPIO0 · botón 0 = BOOT (cambio de red)"],
     [39, 37, "GPIO35 · LCD SCL", "GPIO33 · LCD SDA", 18, 16, "GND", "VBUS · 5V", "· fila interior ·",
-     40, 38, 36, 34, 21, 17, "GND", 15])
+     40, 38, 36, 34, 21, 17, "GND", 15,
+     "· botones de la placa ·", "botón RST · reinicia la placa"])
 PLACA_DEFECTO = "ESP32 de 30 pines"
 
 # Datos de cada placa (solo chips con WiFi: ESP32, S3, C3, C6). pines = GPIO que se pueden configurar; analog = pines ADC1
@@ -1495,7 +1497,7 @@ BOARDS = {
         solo=set(), analog=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10], notas={15: "LED azul de la placa"},
         def_sal=(11, 12, 13, 14, 16, 17, 18, 21), def_ent=(1, 2, 3, 4, 5, 6), def_bot=None,
         usb="con el USB abajo",
-        fijos="GPIO0 = botón 0 (BOOT) · GPIO33 y 35 = pantalla LCD (SDA/SCL) · GPIO15 = LED azul · GPIO19 y 20 = USB",
+        fijos="GPIO0 = botón 0 de la placa (BOOT: cambio de red, siempre funciona) · GPIO33 y 35 = pantalla LCD (SDA/SCL) · GPIO15 = LED azul · GPIO19 y 20 = USB",
         aviso="Chip de un solo núcleo y sin Bluetooth: el firmware ya lo tiene en cuenta. Tiene USB propio: al grabar por cable "
               "el puerto COM puede cambiar de número. Si no entra en modo grabación, mantené pulsado el botón 0, apretá RST "
               "y soltá el 0. Confirmá la posición de cada pin con lo impreso en tu placa."),
@@ -4910,7 +4912,7 @@ class App:
         w.resizable(False, False)
         w.transient(self.v)
         tk.Label(w, text=f"Elegí qué hace cada pin de «{self._nombre_ap()}»", font=("Segoe UI", 12, "bold"), bg="#f8f9fa", fg="#2c3e50").pack(pady=(10, 0))
-        tk.Label(w, text="SAL = salida (relé)   ENT = entrada (contacto)   SEN = sensor (LDR, presión...)   LED = luz de la placa que indica la conexión (un solo pin)   BOT = botón de cambio de red   — = sin usar",
+        tk.Label(w, text="SAL = salida (relé)   ENT = entrada (contacto)   SEN = sensor (LDR, presión...)   LED = luz de la placa que indica la conexión (un solo pin)\nBOT = botón externo de cambio de red (elegí BOT en un pin libre y conectá el botón entre ese pin y GND)   — = sin usar",
                  font=("Segoe UI", 8), bg="#f8f9fa", fg="#7f8c8d").pack()
         fp = tk.Frame(w, bg="#f8f9fa"); fp.pack(pady=(6, 0))
         tk.Label(fp, text="Placa:", bg="#f8f9fa", font=("Segoe UI", 9, "bold")).pack(side="left")
