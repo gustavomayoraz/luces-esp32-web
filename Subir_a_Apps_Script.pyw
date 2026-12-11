@@ -3888,6 +3888,14 @@ class App:
 
         def listo(pr, fecha):
             local = (self.cfg.get("perfiles") or {})
+            if (pr and n in local and pr.get("nombre") and local[n].get("nombre") == nom and pr["nombre"] != nom):
+                # la copia de la nube es de OTRA placa (se guardó con otro nombre por error): vale la de esta PC y se corrige la nube
+                self.escribir(f"⚠️ La configuración de «{nom}» en la nube es de «{pr['nombre']}» (quedó mal guardada). Uso la de esta PC y corrijo la de la nube.")
+                self._perfil_activo = None
+                self._activar_placa(n, nom)
+                self._aplicar_perfil(n, local[n], aviso=False)
+                self.subir_perfil("corregida", nombre=n)
+                return
             if pr:
                 self.cfg.setdefault("perfiles", {})[n] = pr
                 pr["grabada"] = True
