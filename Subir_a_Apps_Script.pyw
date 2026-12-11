@@ -1443,6 +1443,11 @@ PLACAS["ESP32-C6 DevKitC-1 (32 pines)"] = (
      "GPIO8 · LED RGB / arranque", 10, 11, 2, 3, "5V", "GND", "NC"],
     ["GND", "TX0 · GPIO16", "RX0 · GPIO17", "GPIO15 · arranque", 23, 22, 21, 20, 19, 18, "GPIO9 · botón BOOT", "GND",
      "GPIO13 · USB", "GPIO12 · USB", "GND", "NC"])
+# ESP32-S2 Mini (Lolin/Wemos): 4 filas de 8 (dos por lado). Se muestra la fila de afuera y debajo la de adentro.
+PLACAS["ESP32-S2 Mini (Lolin/Wemos)"] = (
+    ["EN · reset", 3, 5, 7, 9, 11, 12, "3V3", "· fila interior ·", 1, 2, 4, 6, 8, 10, 13, 14],
+    [39, 37, "GPIO35 · LCD SCL", "GPIO33 · LCD SDA", 18, 16, "GND", "VBUS · 5V", "· fila interior ·",
+     40, 38, 36, 34, 21, 17, "GND", 15])
 PLACA_DEFECTO = "ESP32 de 30 pines"
 
 # Datos de cada placa (solo chips con WiFi: ESP32, S3, C3, C6). pines = GPIO que se pueden configurar; analog = pines ADC1
@@ -1484,6 +1489,16 @@ BOARDS = {
         usb="con los USB abajo",
         fijos="GPIO9 = botón BOOT · GPIO6 y 7 = pantalla LCD · GPIO12 y 13 = USB · GPIO8 = LED RGB · GPIO4, 5, 8, 9 y 15 = arranque",
         aviso="Para grabar por cable usá el puerto marcado «USB». Si no entra en modo grabación, mantené pulsado BOOT y apretá RST."),
+    "ESP32-S2 Mini (Lolin/Wemos)": dict(
+        chip="ESP32-S2", fqbn="esp32:esp32:lolin_s2_mini", sda=33, scl=35, boot=0, led=15,
+        pines=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 34, 36, 37, 38, 39, 40],
+        solo=set(), analog=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10], notas={15: "LED azul de la placa"},
+        def_sal=(11, 12, 13, 14, 16, 17, 18, 21), def_ent=(1, 2, 3, 4, 5, 6), def_bot=None,
+        usb="con el USB abajo",
+        fijos="GPIO0 = botón 0 (BOOT) · GPIO33 y 35 = pantalla LCD (SDA/SCL) · GPIO15 = LED azul · GPIO19 y 20 = USB",
+        aviso="Chip de un solo núcleo y sin Bluetooth: el firmware ya lo tiene en cuenta. Tiene USB propio: al grabar por cable "
+              "el puerto COM puede cambiar de número. Si no entra en modo grabación, mantené pulsado el botón 0, apretá RST "
+              "y soltá el 0. Confirmá la posición de cada pin con lo impreso en tu placa."),
 }
 _PERFIL_S2 = dict(
     chip="ESP32-S2", fqbn="esp32:esp32:esp32s2", sda=8, scl=9, boot=0, led=None,
@@ -1543,6 +1558,7 @@ def leer_placas_core():
 FORMATO_GPIO = "Ordenado por GPIO (sin dibujo real)"
 LAYOUTS = {
     "esp32": {"ESP32 de 30 pines": PLACAS["ESP32 de 30 pines"], "ESP32 de 38 pines": PLACAS["ESP32 de 38 pines"]},
+    "esp32s2": {"S2 Mini (Lolin/Wemos)": PLACAS["ESP32-S2 Mini (Lolin/Wemos)"]},
     "esp32s3": {"DevKitC-1 (44 pines)": PLACAS["ESP32-S3 DevKitC-1 (44 pines)"]},
     "esp32c3": {"SuperMini (16 pines)": PLACAS["ESP32-C3 SuperMini (16 pines)"],
                 "DevKitM-1 (30 pines)": (
@@ -7593,7 +7609,7 @@ MXCUuf4C9UwJiyAlZLN717Zx9UGox5RoBYQn8jyO8GuQji7pXxri0Qf/Hzyo49U=
 """,
     "luces_esp32_google_lcd.ino": """
 eNrMvfla2+iaOPg/V6H4dIJUMcY2kKTsQB4HSIVfszVLUt2pDI+wZVDFtlySTCAJ56bmEubG5t2+TZINOdU90zwJ2NK3L+++rK56x/u9w7O9/f3excH5/tme
-d7P+Ymn1lyXP25/1o8wbRF4/zEJvxds9PV5re8+935LkahR5vek08077aTzN4eH+9o7Xbt6ue3vtbaj73Hub5MnEm4Zp6PWTyTC+mqVh6kUj72P8LoZWM2gY
+d7P+cmn1lyXP25/1o8wbRF4/zEJvxds9PV5re8+935LkahR5vek08077aTzN4eH+9o7Xbt6ue3vtbaj73Hub5MnEm4Zp6PWTyTC+mqVh6kUj72P8LoZWM2gY
 vvWj0WwEL/xxMki83nGwhD1v73Q8+PntcGdlC37VvQ/b2ytbH/YO/Y0PQd073enB8+O9o3YLvmzvy5c2VKVuoTI0/fbo6AyHPwq96Sjsh56PpZpBwzua9uNk
 Eo463iWNMrrNo3SSeNEkTyMPS7U2vDvsfsnTP/4ogdWA/8PZhKpPvBDbvom+dbE73UjmJdJ+ANVPolGUwYBgfrNRguN5BQsKL6lcnoT9BEY3SOrexodGYZ56
 /tYw9g5bjcbe4StvZYtG6rVe1L3WS/j/Cv7/Wvfaa/B/A/7D8/ZLz8cBXLS8RoOGcvEKB7W/ywsMw4aPXvhtNiqvVDvw4skg7tMsYQ+jW5gUfpAT0PEy2EJY
@@ -7895,21 +7911,22 @@ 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
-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
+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
+F5kH+DjTTTenqfLJyEHkgPDpXxsq7IU=
 """,
 }
 
@@ -7920,8 +7937,8 @@ def plantilla(nombre):
 
 
 MARCAS_PLANTILLA = {"Codigo.gs": "PLANTILLA_MULTI v38", "Pagina.html": "PLANTILLA_MULTI v45",
-                    ARCHIVO_INO: "PLANTILLA_MULTI v46"}
-MARCA_PLANTILLA = "PLANTILLA_MULTI v54"
+                    ARCHIVO_INO: "PLANTILLA_MULTI v47"}
+MARCA_PLANTILLA = "PLANTILLA_MULTI v55"
 
 
 def asegurar_archivos(carpeta, forzar=False):
