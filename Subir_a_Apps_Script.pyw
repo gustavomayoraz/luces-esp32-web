@@ -2947,6 +2947,7 @@ class App:
 
         BG = "#f8f9fa"
         LF = ("Segoe UI", 9, "bold")
+        GRIS = "#7f8c8d"
         cab = tk.Frame(self.v, bg=BG)
         cab.grid(row=0, column=0, columnspan=2, sticky="ew", padx=12, pady=(10, 4))
         try:
@@ -2958,57 +2959,152 @@ class App:
         _bl.pack(side="left", padx=12)
         tk.Label(_bl, text="LUMIO", font=("Segoe UI", 24, "bold"), bg=BG, fg="#0e7490").pack(anchor="w")
         tk.Label(_bl, text="Control de luces, entradas y sensores con ESP32 · desde tu celular", font=("Segoe UI", 9),
-                 bg=BG, fg="#7f8c8d").pack(anchor="w")
+                 bg=BG, fg=GRIS).pack(anchor="w")
         tk.Frame(self.v, bg="#2980b9", height=2).grid(row=0, column=0, columnspan=2, sticky="sew", padx=12)
         self.lbl_asist = tk.Label(self.v, text="🧭 Revisando el estado...", font=("Segoe UI", 10, "bold"), bg="#ecf0f1",
                                   fg="#2c3e50", anchor="w", justify="left", wraplength=840, padx=10, pady=6)
         self.lbl_asist.grid(row=1, column=0, columnspan=2, sticky="ew", padx=12, pady=(2, 4))
 
-        izq = tk.Frame(self.v, bg=BG); izq.grid(row=3, column=0, sticky="n", padx=(12, 6))
-        der = tk.Frame(self.v, bg=BG); der.grid(row=3, column=1, sticky="n", padx=(6, 12))
-
-        # ---------- COLUMNA IZQUIERDA ----------
-        marco = tk.LabelFrame(izq, text="🔍 Requisitos", bg=BG, font=LF)
-        marco.pack(fill="x", pady=2)
-        self.lbl_node = self._fila(marco, "Node.js")
-        self.lbl_clasp = self._fila(marco, "clasp")
-        self.lbl_login = self._fila(marco, "Cuenta de Google")
-        self.b_api = tk.Button(marco, text="⚙️ Activar API de Apps Script (1 vez)", command=self.abrir_api,
-                               font=("Segoe UI", 8))
-        self.b_api.pack(anchor="w", padx=6, pady=(2, 3))
-
-        datos = tk.LabelFrame(izq, text="⚙️ Datos del proyecto", bg=BG, font=LF)
-        datos.pack(fill="x", pady=2)
+        # ---------- variables (las mismas de siempre: la configuración guardada no cambia) ----------
         self.var_carpeta = tk.StringVar(value=self.cfg["carpeta"])
         self.var_script = tk.StringVar(value=self.cfg["script_id"])
         self.var_deploy = tk.StringVar(value=self.cfg["deployment_id"])
         self.var_nombre = tk.StringVar(value=self.cfg.get("nombre_script", ""))
+        self.var_clave = tk.StringVar(value=self.cfg.get("clave", ""))
+        self.var_ssid = tk.StringVar(value=self.cfg.get("wifi_ssid", ""))
+        self.var_wpass = tk.StringVar(value=self.cfg.get("wifi_pass", ""))
+        self.var_ver = tk.BooleanVar(value=False)
+        self.var_apssid = tk.StringVar(value=self.cfg.get("ap_ssid", "luces1"))
+        self.var_appass = tk.StringVar(value=self.cfg.get("ap_pass", ""))
+        self.var_tr = tk.BooleanVar(value=bool(self.cfg.get("tiempo_real", True)))
+        self.var_puerto = tk.StringVar(value=self.cfg.get("puerto", ""))
+        self.var_wifi = tk.BooleanVar(value=bool(self.cfg.get("por_wifi", False)))
+        self.var_host = tk.StringVar(value=self.cfg.get("ota_host", ""))
+        self.var_nube = tk.StringVar(value="")
+        self.var_url = tk.StringVar()
 
-        f = tk.Frame(datos, bg=BG); f.pack(fill="x", padx=6, pady=2)
-        tk.Label(f, text="Carpeta (auto)", width=14, anchor="w", bg=BG).pack(side="left")
-        tk.Entry(f, textvariable=self.var_carpeta, width=21).pack(side="left", padx=2)
-        tk.Button(f, text="📂", command=self.elegir_carpeta).pack(side="left")
-        f = tk.Frame(datos, bg=BG); f.pack(fill="x", padx=6, pady=2)
-        tk.Label(f, text="Nombre del script", width=14, anchor="w", bg=BG).pack(side="left")
-        tk.Entry(f, textvariable=self.var_nombre, width=21).pack(side="left", padx=2)
-        f = tk.Frame(datos, bg=BG); f.pack(fill="x", padx=6, pady=2)
-        tk.Label(f, text="ID script", width=8, anchor="w", bg=BG).pack(side="left")
-        tk.Entry(f, textvariable=self.var_script, width=9).pack(side="left", padx=(2, 6))
-        tk.Label(f, text="ID publicación", anchor="w", bg=BG).pack(side="left")
-        tk.Entry(f, textvariable=self.var_deploy, width=9).pack(side="left", padx=2)
-        fg_ = tk.Frame(datos, bg=BG); fg_.pack(fill="x", padx=6, pady=2)
-        tk.Button(fg_, text="📝 Abrir en Google", command=self.abrir_en_google).pack(side="left", padx=2)
-        tk.Button(fg_, text="📋 Elegir mi script", command=self.elegir_script).pack(side="left", padx=2)
-        self.b_nuevo = tk.Button(datos, text="🆕 Crear script NUEVO con ese nombre",
-                                 command=self.crear_script_nuevo, bg="#16a085", fg="white", font=("Segoe UI", 8, "bold"))
-        self.b_nuevo.pack(fill="x", padx=6, pady=(2, 4))
+        # ---------- SOLAPAS: al frente solo lo de todos los días; lo demás, en su solapa ----------
+        try:
+            _st = ttk.Style(self.v)
+            _st.configure("Lumio.TNotebook", background=BG, borderwidth=0)
+            _st.configure("Lumio.TNotebook.Tab", font=("Segoe UI", 10, "bold"), padding=(12, 5))
+        except Exception:
+            pass
+        self.nb = ttk.Notebook(self.v, style="Lumio.TNotebook")
+        self.nb.grid(row=3, column=0, columnspan=2, sticky="nsew", padx=12, pady=(2, 4))
+
+        def solapa(titulo, ayuda):
+            p = tk.Frame(self.nb, bg=BG, padx=8, pady=6)
+            self.nb.add(p, text=titulo)
+            tk.Label(p, text=ayuda, bg=BG, fg=GRIS, font=("Segoe UI", 9), anchor="w", justify="left",
+                     wraplength=820).pack(fill="x", pady=(0, 4))
+            return p
+        t_ini = solapa("🏠 Inicio", "Lo de todos los días: elegí la placa y actualizala. Lo demás está en las otras solapas de arriba.")
+        t_pin = solapa("🔌 Pines y sensores", "Qué hay conectado en la placa elegida: luces/relés, entradas, botón, LCD, sensores y reglas. "
+                       "Después de cambiar algo, volvé a 🏠 Inicio y tocá «☁️ Actualizar TODO por la nube».")
+        t_wifi = solapa("📶 WiFi y contraseñas", "Las claves de la página y el WiFi al que se conecta la placa. "
+                        "También sirve para cambiarle el nombre o el WiFi a una placa que ya funciona.")
+        t_goo = solapa("⚙️ Google y proyecto", "Se configura una sola vez: los programas que hacen falta, la cuenta de Google "
+                       "y los datos del script. Si algo falta, esta solapa se marca con ⚠️.")
+        self._t_goo = t_goo
+        self._t_goo_txt = "⚙️ Google y proyecto"
+        self._t_goo_mostrada = False
+
+        # ===== SOLAPA 🏠 INICIO =====
+        cini = tk.Frame(t_ini, bg=BG); cini.pack(fill="x")
+        izq = tk.Frame(cini, bg=BG); izq.grid(row=0, column=0, sticky="n", padx=(0, 6))
+        der = tk.Frame(cini, bg=BG); der.grid(row=0, column=1, sticky="n", padx=(6, 0))
+
+        nf = tk.LabelFrame(izq, text="1️⃣ ¿Con qué placa trabajás?", bg=BG, font=LF)
+        nf.pack(fill="x", pady=2)
+        fw3 = tk.Frame(nf, bg=BG); fw3.pack(fill="x", padx=6, pady=(4, 2))
+        tk.Label(fw3, text="Placa", width=7, anchor="w", bg=BG, font=("Segoe UI", 9, "bold")).pack(side="left")
+        self._nube_map = {}
+        self._nube_nom = {}
+        self._lista_nube = None
+        self._api_ok = True if self.cfg.get("api_ok") else None     # None = no se sabe; True = activada; False = desactivada
+        self._api_revisando = False
+        self._drive_esperando = False
+        self._nube_error = ""
+        self._buscando_nube = False
+        self._forzar_cable = False
+        self.cb_nube = ttk.Combobox(fw3, textvariable=self.var_nube, width=34, state="readonly")
+        self.cb_nube.pack(side="left", padx=4)
+        self.cb_nube.bind("<<ComboboxSelected>>", self._al_elegir_nube)
+        self.b_nube = tk.Button(fw3, text="☁️ Buscar", command=self.buscar_nube, bg="#16a085", fg="white",
+                                font=("Segoe UI", 9, "bold"))
+        self.b_nube.pack(side="left", padx=2)
+        self.lbl_nube_estado = tk.Label(nf, text="", bg=BG, fg=GRIS, font=("Segoe UI", 8),
+                                        wraplength=380, justify="left", anchor="w")
+        self.lbl_nube_estado.pack(fill="x", padx=6, pady=(0, 2))
+        fnom = tk.Frame(nf, bg=BG); fnom.pack(fill="x", padx=6, pady=(2, 0))
+        tk.Label(fnom, text="Nombre", width=7, anchor="w", bg=BG).pack(side="left")
+        tk.Entry(fnom, textvariable=self.var_apssid, width=22).pack(side="left", padx=4)
+        tk.Label(nf, text="ℹ️ El nombre es solo cómo se llama (y su red WiFi propia). Escribir otro nombre NO cambia de placa: "
+                          "para trabajar con otra placa, elegila en la lista «Placa».",
+                 bg=BG, fg=GRIS, font=("Segoe UI", 8), wraplength=380, justify="left").pack(anchor="w", padx=6, pady=(0, 2))
+        self.lbl_pines = tk.Label(nf, text="", bg=BG, fg="#2c3e50",
+                                  font=("Segoe UI", 8), wraplength=380, justify="left")
+        self.lbl_pines.pack(anchor="w", padx=6, pady=(0, 3))
+        self.f_tr = tk.Frame(nf, bg=BG, highlightthickness=2, highlightbackground="#27ae60")
+        self.f_tr.pack(fill="x", padx=6, pady=(0, 5))
+        self.chk_tr = tk.Checkbutton(self.f_tr, text="⚡ TIEMPO REAL (rayito): que la placa responda al instante",
+                                     variable=self.var_tr, bg=BG, font=("Segoe UI", 9, "bold"),
+                                     command=self.refrescar_botones, wraplength=370, justify="left")
+        self.chk_tr.pack(anchor="w", padx=4, pady=(2, 0))
+        self.lbl_tr = tk.Label(self.f_tr, text="", bg=BG, font=("Segoe UI", 8, "bold"), wraplength=370, justify="left")
+        self.lbl_tr.pack(anchor="w", padx=6, pady=(0, 2))
+
+        nub = tk.LabelFrame(izq, text="2️⃣ Actualizarla sin cable (por la nube, desde cualquier lado)", bg=BG, font=LF)
+        nub.pack(fill="x", pady=2)
+        bf = ("Segoe UI", 9, "bold")
+        self.b_todonube = tk.Button(nub, text="☁️ Actualizar TODO por la nube", command=self.todo_nube,
+                                    font=("Segoe UI", 11, "bold"), bg="#16a085", fg="white")
+        self.b_todonube.pack(fill="x", padx=6, pady=(5, 2))
+        fnb = tk.Frame(nub, bg=BG); fnb.pack(fill="x", padx=6, pady=(0, 5))
+        self.b_solonube = tk.Button(fnb, text="🌐 Solo la página", command=self.solo_nube,
+                                    font=bf, bg="#2980b9", fg="white")
+        self.b_solonube.pack(side="left", fill="x", expand=True, padx=(0, 2))
+        self.b_publicar = tk.Button(fnb, text="📦 Solo el programa de la placa", command=self.publicar_firmware,
+                                    font=bf, bg="#8e44ad", fg="white")
+        self.b_publicar.pack(side="left", fill="x", expand=True, padx=(2, 0))
+
+        ar = tk.LabelFrame(der, text="🔧 Placa nueva: grabar por cable USB (o por WiFi de tu casa)", bg=BG, font=LF)
+        ar.pack(fill="x", pady=2)
+        tk.Label(ar, text="Se usa la primera vez con cada placa. Después, todo se hace por la nube (cuadro 2️⃣).",
+                 bg=BG, fg=GRIS, font=("Segoe UI", 8), wraplength=380, justify="left").pack(anchor="w", padx=6, pady=(3, 0))
+        fa = tk.Frame(ar, bg=BG); fa.pack(fill="x", padx=6, pady=4)
+        tk.Label(fa, text="Puerto USB", bg=BG).pack(side="left")
+        self.cb_puerto = ttk.Combobox(fa, textvariable=self.var_puerto, width=12)
+        self.cb_puerto.pack(side="left", padx=4)
+        self.b_puertos = tk.Button(fa, text="🔄 Buscar", command=self.buscar_puertos)
+        self.b_puertos.pack(side="left", padx=2)
+        self.lbl_puerto = tk.Label(ar, text="", bg=BG, fg=GRIS, font=("Segoe UI", 9))
+        self.lbl_puerto.pack(anchor="w", padx=6, pady=(0, 3))
+        self._pc_prev = None
+        fw = tk.Frame(ar, bg=BG); fw.pack(fill="x", padx=6, pady=(0, 2))
+        tk.Checkbutton(fw, text="📶 En vez de USB, grabar por el WiFi de la casa", variable=self.var_wifi, bg=BG,
+                       command=self._al_tildar_wifi).pack(side="left")
+        self.b_comprobar = tk.Button(fw, text="🔎 Buscar", command=self.comprobar_ota)
+        self.b_comprobar.pack(side="left", padx=2)
+        fw2 = tk.Frame(ar, bg=BG); fw2.pack(fill="x", padx=6, pady=(0, 4))
+        tk.Label(fw2, text="ESP32 destino", bg=BG).pack(side="left")
+        self.cb_host = ttk.Combobox(fw2, textvariable=self.var_host, width=24)
+        self.cb_host.pack(side="left", padx=4)
+        self.cb_host.bind("<<ComboboxSelected>>", self._al_elegir_destino)
+        tk.Label(fw2, text="(solo WiFi)", bg=BG, fg=GRIS, font=("Segoe UI", 8)).pack(side="left")
+        fhacer = tk.Frame(ar, bg=BG); fhacer.pack(fill="x", padx=6, pady=(2, 5))
+        self.b_hacer = tk.Button(fhacer, text="⚡ Grabar placa NUEVA (primera vez)", command=self.hacer_todo,
+                                 font=("Segoe UI", 10, "bold"), bg="#2c3e50", fg="white")
+        self.b_hacer.pack(side="left", fill="x", expand=True)
+        tk.Button(fhacer, text="↺ Reactivar", command=self.reactivar_pasos, font=("Segoe UI", 8),
+                  bg="#f39c12", fg="white").pack(side="left", padx=(4, 0), fill="y")
 
         FONDO_ENLACE = "#d6eaf8"                       # celeste suave: este cuadro se distingue del resto
-        ef = tk.LabelFrame(izq, text="🌐 Enlace de la web (para el celular)", bg=FONDO_ENLACE, font=LF)
+        ef = tk.LabelFrame(der, text="🌐 Enlace de la página (para el celular)", bg=FONDO_ENLACE, font=LF)
         ef.pack(fill="x", pady=2)
         fe = tk.Frame(ef, bg=FONDO_ENLACE); fe.pack(fill="x", padx=6, pady=3)
-        self.var_url = tk.StringVar()
-        tk.Entry(fe, textvariable=self.var_url, width=22, state="readonly", readonlybackground="#ffffff").pack(side="left", padx=2)
+        tk.Entry(fe, textvariable=self.var_url, width=26, state="readonly", readonlybackground="#ffffff").pack(side="left", padx=2)
         tk.Button(fe, text="📋 Copiar", command=self.copiar_url).pack(side="left", padx=2)
         self.b_abrir_web = tk.Button(fe, text="🌐 Abrir", command=lambda: webbrowser.open(self.var_url.get()))
         self.b_abrir_web.pack(side="left", padx=2)
@@ -3016,47 +3112,88 @@ class App:
         self._parpadeo_abrir(True)
         self.var_deploy.trace_add("write", lambda *_: self.escribir_enlace(archivo=False))
 
-        # ---------- COLUMNA DERECHA ----------
-        seg = tk.LabelFrame(der, text="🔐 Contraseña de la web y WiFi del ESP32", bg=BG, font=LF)
-        seg.pack(fill="x", pady=2)
-        self.var_clave = tk.StringVar(value=self.cfg.get("clave", ""))
-        self.var_ssid = tk.StringVar(value=self.cfg.get("wifi_ssid", ""))
-        self.var_wpass = tk.StringVar(value=self.cfg.get("wifi_pass", ""))
-        self.var_ver = tk.BooleanVar(value=False)
+        # ===== SOLAPA 🔌 PINES Y SENSORES =====
+        def boton_con_ayuda(padre, texto, cmd, color, ayuda):
+            f_ = tk.Frame(padre, bg=BG); f_.pack(fill="x", pady=4)
+            tk.Button(f_, text=texto, command=cmd, font=("Segoe UI", 10, "bold"), bg=color, fg="white",
+                      width=34, anchor="w", padx=8).pack(side="left")
+            tk.Label(f_, text=ayuda, bg=BG, fg="#2c3e50", font=("Segoe UI", 9), wraplength=430,
+                     justify="left").pack(side="left", padx=10)
+        pf = tk.LabelFrame(t_pin, text="🔌 Lo que está conectado a la placa elegida", bg=BG, font=LF)
+        pf.pack(fill="x", pady=2)
+        cpf = tk.Frame(pf, bg=BG); cpf.pack(fill="x", padx=6, pady=4)
+        boton_con_ayuda(cpf, "🔌 Salidas, entradas y botón", self.abrir_pines, "#16a085",
+                        "Qué GPIO (o relé del PCF8574) maneja cada luz, qué entradas hay, el botón y el LCD.")
+        boton_con_ayuda(cpf, "📡 Sensores y reglas", self.abrir_sensores, "#2980b9",
+                        "Temperatura, 4-20 mA, etc., y reglas automáticas (por ejemplo: si pasa de 30°, prender R1).")
+        boton_con_ayuda(cpf, "📚 Librerías", self.abrir_librerias, "#8e44ad",
+                        "Librerías extra de Arduino que usan los sensores. Normalmente no hace falta tocarlo.")
+
+        # ===== SOLAPA 📶 WIFI Y CONTRASEÑAS =====
+        cwi = tk.Frame(t_wifi, bg=BG); cwi.pack(fill="x")
+        seg = tk.LabelFrame(cwi, text="🔐 Contraseñas y WiFi (se graban en la placa elegida)", bg=BG, font=LF)
+        seg.grid(row=0, column=0, sticky="n", padx=(0, 6))
         self.ent_clave = self._campo(seg, "Contraseña web", self.var_clave, True)
         self.ent_wpass = None
         self._campo(seg, "Nombre del WiFi", self.var_ssid, False)
         self.ent_wpass = self._campo(seg, "Clave del WiFi", self.var_wpass, True)
-        self.var_apssid = tk.StringVar(value=self.cfg.get("ap_ssid", "luces1"))
-        self.var_appass = tk.StringVar(value=self.cfg.get("ap_pass", ""))
-        self.var_tr = tk.BooleanVar(value=bool(self.cfg.get("tiempo_real", True)))
-        self._campo(seg, "Red AP (nombre)", self.var_apssid, False)
-        self.ent_appass = self._campo(seg, "Red AP (clave)", self.var_appass, True)
+        self.ent_appass = self._campo(seg, "Clave red propia", self.var_appass, True)
         tk.Checkbutton(seg, text="Mostrar contraseñas", variable=self.var_ver, bg=BG,
                        command=self._mostrar).pack(anchor="w", padx=6)
-        self.f_tr = tk.Frame(seg, bg=BG, highlightthickness=2, highlightbackground="#27ae60")
-        self.f_tr.pack(fill="x", padx=6, pady=3)
-        self.chk_tr = tk.Checkbutton(self.f_tr, text="⚡ TIEMPO REAL (rayito) — tildar para que la placa responda al instante",
-                                     variable=self.var_tr, bg=BG, font=("Segoe UI", 9, "bold"),
-                                     command=self.refrescar_botones, wraplength=300, justify="left")
-        self.chk_tr.pack(anchor="w", padx=4, pady=(2, 0))
-        self.lbl_tr = tk.Label(self.f_tr, text="", bg=BG, font=("Segoe UI", 8, "bold"), wraplength=300, justify="left")
-        self.lbl_tr.pack(anchor="w", padx=6, pady=(0, 2))
-        tk.Label(seg, text="WiFi 2,4 GHz. Clave AP: mín. 8 (vacía = abierta).",
-                 font=("Segoe UI", 8), bg=BG, fg="#7f8c8d").pack(anchor="w", padx=6, pady=(0, 2))
+        tk.Label(seg, text="• Contraseña web: la que pide la página en el celular.\n"
+                           "• WiFi de la casa: tiene que ser de 2,4 GHz.\n"
+                           "• Red propia: la que arma la placa con su nombre cuando no encuentra el WiFi "
+                           "(clave de 8 letras o más; vacía = abierta).",
+                 font=("Segoe UI", 8), bg=BG, fg=GRIS, justify="left", wraplength=330).pack(anchor="w", padx=6, pady=(2, 4))
+        cam = tk.LabelFrame(cwi, text="✏️ Cambiarle algo a una placa que ya funciona", bg=BG, font=LF)
+        cam.grid(row=0, column=1, sticky="n", padx=(6, 0))
+        tk.Label(cam, text="Por la nube (la placa tiene que estar 🟢 en línea):", bg=BG, fg=GRIS,
+                 font=("Segoe UI", 8)).pack(anchor="w", padx=6, pady=(4, 0))
+        self.b_renom_nube = tk.Button(cam, text="✏️ Cambiarle el nombre", command=self.renombrar_nube,
+                                      font=bf, bg="#e67e22", fg="white")
+        self.b_renom_nube.pack(fill="x", padx=6, pady=(2, 3))
+        self.b_wifi_nube = tk.Button(cam, text="📶 Cambiarle el WiFi", command=self.cambiar_wifi_placa,
+                                     font=bf, bg="#2c3e50", fg="white")
+        self.b_wifi_nube.pack(fill="x", padx=6, pady=(0, 6))
+        tk.Label(cam, text="Por cable USB o WiFi de la casa (usa el puerto o destino de 🏠 Inicio):", bg=BG, fg=GRIS,
+                 font=("Segoe UI", 8), wraplength=330, justify="left").pack(anchor="w", padx=6)
+        self.b_renombrar = tk.Button(cam, text="✏️ Renombrar y volver a grabar", command=self.renombrar,
+                                     bg="#f39c12", fg="white", font=bf)
+        self.b_renombrar.pack(fill="x", padx=6, pady=(2, 6))
 
-        pf = tk.LabelFrame(der, text="🔌 Pines", bg=BG, font=LF)
-        pf.pack(fill="x", pady=2)
-        tk.Button(pf, text="Configurar salidas, entradas y botón", command=self.abrir_pines,
-                  font=("Segoe UI", 9, "bold"), bg="#16a085", fg="white").pack(anchor="w", padx=6, pady=3)
-        fsb = tk.Frame(pf, bg=BG); fsb.pack(anchor="w", padx=6, pady=(0, 3))
-        tk.Button(fsb, text="📡 Sensores y reglas", command=self.abrir_sensores, font=("Segoe UI", 9, "bold"),
-                  bg="#2980b9", fg="white").pack(side="left")
-        tk.Button(fsb, text="📚 Librerías", command=self.abrir_librerias, font=("Segoe UI", 9, "bold"),
-                  bg="#8e44ad", fg="white").pack(side="left", padx=4)
-        self.lbl_pines = tk.Label(pf, text="", bg=BG, fg="#2c3e50",
-                                  font=("Segoe UI", 8), wraplength=280, justify="left")
-        self.lbl_pines.pack(anchor="w", padx=6, pady=(0, 3))
+        # ===== SOLAPA ⚙️ GOOGLE Y PROYECTO =====
+        cgo = tk.Frame(t_goo, bg=BG); cgo.pack(fill="x")
+        marco = tk.LabelFrame(cgo, text="🔍 Requisitos (una sola vez)", bg=BG, font=LF)
+        marco.grid(row=0, column=0, sticky="n", padx=(0, 6))
+        self.lbl_node = self._fila(marco, "Node.js")
+        self.lbl_clasp = self._fila(marco, "clasp")
+        self.lbl_login = self._fila(marco, "Cuenta de Google")
+        self.b_api = tk.Button(marco, text="⚙️ Activar API de Apps Script (1 vez)", command=self.abrir_api,
+                               font=("Segoe UI", 8))
+        self.b_api.pack(anchor="w", padx=6, pady=(2, 3))
+
+        datos = tk.LabelFrame(cgo, text="📄 Datos del proyecto (script de Google)", bg=BG, font=LF)
+        datos.grid(row=0, column=1, sticky="n", padx=(6, 0))
+        f = tk.Frame(datos, bg=BG); f.pack(fill="x", padx=6, pady=2)
+        tk.Label(f, text="Carpeta (auto)", width=14, anchor="w", bg=BG).pack(side="left")
+        tk.Entry(f, textvariable=self.var_carpeta, width=26).pack(side="left", padx=2)
+        tk.Button(f, text="📂", command=self.elegir_carpeta).pack(side="left")
+        f = tk.Frame(datos, bg=BG); f.pack(fill="x", padx=6, pady=2)
+        tk.Label(f, text="Nombre del script", width=14, anchor="w", bg=BG).pack(side="left")
+        tk.Entry(f, textvariable=self.var_nombre, width=26).pack(side="left", padx=2)
+        f = tk.Frame(datos, bg=BG); f.pack(fill="x", padx=6, pady=2)
+        tk.Label(f, text="ID script", width=8, anchor="w", bg=BG).pack(side="left")
+        tk.Entry(f, textvariable=self.var_script, width=12).pack(side="left", padx=(2, 6))
+        tk.Label(f, text="ID publicación", anchor="w", bg=BG).pack(side="left")
+        tk.Entry(f, textvariable=self.var_deploy, width=12).pack(side="left", padx=2)
+        fg_ = tk.Frame(datos, bg=BG); fg_.pack(fill="x", padx=6, pady=2)
+        tk.Button(fg_, text="📝 Abrir en Google", command=self.abrir_en_google).pack(side="left", padx=2)
+        tk.Button(fg_, text="📋 Elegir mi script", command=self.elegir_script).pack(side="left", padx=2)
+        self.b_nuevo = tk.Button(datos, text="🆕 Crear script NUEVO con ese nombre",
+                                 command=self.crear_script_nuevo, bg="#16a085", fg="white", font=("Segoe UI", 8, "bold"))
+        self.b_nuevo.pack(fill="x", padx=6, pady=(2, 4))
+
+        # ---------- placa activa y sus pines ----------
         self._perfil_activo = None
         self._ign_trace = False
         perf0 = self.cfg.get("perfiles") or {}
@@ -3076,60 +3213,8 @@ class App:
         self.lbl_pines.config(text=self._texto_pines())
         self.var_apssid.trace_add("write", self._al_cambiar_nombre_ap)
 
-        ar = tk.LabelFrame(izq, text="🔧 Primera instalación: ESP32 por USB o WiFi", bg=BG, font=LF)
-        ar.pack(fill="x", pady=2)
-        fa = tk.Frame(ar, bg=BG); fa.pack(fill="x", padx=6, pady=4)
-        tk.Label(fa, text="Puerto", bg=BG).pack(side="left")
-        self.var_puerto = tk.StringVar(value=self.cfg.get("puerto", ""))
-        self.cb_puerto = ttk.Combobox(fa, textvariable=self.var_puerto, width=12)
-        self.cb_puerto.pack(side="left", padx=4)
-        self.b_puertos = tk.Button(fa, text="🔄 Buscar", command=self.buscar_puertos)
-        self.b_puertos.pack(side="left", padx=2)
-        self.lbl_puerto = tk.Label(ar, text="", bg=BG, fg="#7f8c8d", font=("Segoe UI", 9))
-        self.lbl_puerto.pack(anchor="w", padx=6, pady=(0, 3))
-        self._pc_prev = None
-        self.var_wifi = tk.BooleanVar(value=bool(self.cfg.get("por_wifi", False)))
-        self.var_host = tk.StringVar(value=self.cfg.get("ota_host", ""))
-        fw = tk.Frame(ar, bg=BG); fw.pack(fill="x", padx=6, pady=(0, 4))
-        tk.Checkbutton(fw, text="📶 Grabar por WiFi", variable=self.var_wifi, bg=BG,
-                       command=self._al_tildar_wifi).pack(side="left")
-        self.b_comprobar = tk.Button(fw, text="🔎 Buscar", command=self.comprobar_ota)
-        self.b_comprobar.pack(side="left", padx=2)
-        self.b_renombrar = tk.Button(fw, text="✏️ Renombrar", command=self.renombrar, bg="#f39c12", fg="white",
-                                     font=("Segoe UI", 9, "bold"))
-        self.b_renombrar.pack(side="left", padx=8)
-        fw2 = tk.Frame(ar, bg=BG); fw2.pack(fill="x", padx=6, pady=(0, 4))
-        tk.Label(fw2, text="ESP32 destino", bg=BG).pack(side="left")
-        self.cb_host = ttk.Combobox(fw2, textvariable=self.var_host, width=26)
-        self.cb_host.pack(side="left", padx=4)
-        self.cb_host.bind("<<ComboboxSelected>>", self._al_elegir_destino)
-        tk.Label(fw2, text="(lista, nombre.local o IP)", bg=BG, fg="#7f8c8d",
-                 font=("Segoe UI", 8)).pack(side="left")
-
-        nf = tk.LabelFrame(der, text="☁️ Actualizar por la nube (sin cable, desde cualquier lado)", bg=BG, font=LF)
-        nf.pack(fill="x", pady=2)
-        fw3 = tk.Frame(nf, bg=BG); fw3.pack(fill="x", padx=6, pady=(4, 2))
-        tk.Label(fw3, text="Placa", bg=BG).pack(side="left")
-        self.var_nube = tk.StringVar(value="")
-        self._nube_map = {}
-        self._nube_nom = {}
-        self._lista_nube = None
-        self._api_ok = True if self.cfg.get("api_ok") else None     # None = no se sabe; True = activada; False = desactivada
-        self._api_revisando = False
-        self._drive_esperando = False
-        self._nube_error = ""
-        self._buscando_nube = False
-        self._forzar_cable = False
-        self.cb_nube = ttk.Combobox(fw3, textvariable=self.var_nube, width=30, state="readonly")
-        self.cb_nube.pack(side="left", padx=4)
-        self.cb_nube.bind("<<ComboboxSelected>>", self._al_elegir_nube)
-        self.b_nube = tk.Button(fw3, text="☁️ Buscar", command=self.buscar_nube, bg="#16a085", fg="white",
-                                font=("Segoe UI", 9, "bold"))
-        self.b_nube.pack(side="left", padx=2)
-
-        # ---------- BOTONES: cada uno en el cuadro donde se usa (ya no hay una fila de 8 arriba) ----------
+        # ---------- botones de los pasos ----------
         pasos = tk.Frame(self.v)          # contenedor oculto de los pasos sueltos ③ ④ ⑤ (los hacen los botones grandes)
-        bf = ("Segoe UI", 9, "bold")
         ancho = 23
         self.b_instalar = tk.Button(marco, text="①  Instalar lo que falta", command=self.instalar_clasp,
                                     font=bf, bg="#3498db", fg="white")
@@ -3141,33 +3226,6 @@ class App:
                                  font=bf, bg="#27ae60", fg="white", width=ancho)
         self.b_cargar = tk.Button(pasos, text="⑤  Preparar y cargar ESP32", command=self.cargar_esp32,
                                   font=bf, bg="#c0392b", fg="white", width=ancho)
-        # Cuadro de la nube: lo de todos los días
-        self.lbl_nube_estado = tk.Label(nf, text="", bg=BG, fg="#7f8c8d", font=("Segoe UI", 8),
-                                        wraplength=300, justify="left", anchor="w")
-        self.lbl_nube_estado.pack(fill="x", padx=6, pady=(0, 2))
-        self.b_todonube = tk.Button(nf, text="☁️ Actualizar TODO por la nube", command=self.todo_nube,
-                                    font=("Segoe UI", 10, "bold"), bg="#16a085", fg="white")
-        self.b_todonube.pack(fill="x", padx=6, pady=2)
-        fnb = tk.Frame(nf, bg=BG); fnb.pack(fill="x", padx=6, pady=(0, 4))
-        self.b_solonube = tk.Button(fnb, text="🌐 Solo web", command=self.solo_nube,
-                                    font=bf, bg="#2980b9", fg="white")
-        self.b_solonube.pack(side="left", fill="x", expand=True, padx=(0, 2))
-        self.b_publicar = tk.Button(fnb, text="📦 Solo firmware", command=self.publicar_firmware,
-                                    font=bf, bg="#8e44ad", fg="white")
-        self.b_publicar.pack(side="left", fill="x", expand=True, padx=(2, 0))
-        self.b_renom_nube = tk.Button(nf, text="✏️ Renombrar esta placa (por la nube)", command=self.renombrar_nube,
-                                      font=bf, bg="#e67e22", fg="white")
-        self.b_renom_nube.pack(fill="x", padx=6, pady=(0, 4))
-        self.b_wifi_nube = tk.Button(nf, text="📶 Cambiar WiFi de la placa (por la nube)", command=self.cambiar_wifi_placa,
-                                     font=bf, bg="#2c3e50", fg="white")
-        self.b_wifi_nube.pack(fill="x", padx=6, pady=(0, 4))
-        # Cuadro de USB: solo para la primera vez de una placa nueva
-        fhacer = tk.Frame(ar, bg=BG); fhacer.pack(fill="x", padx=6, pady=(2, 5))
-        self.b_hacer = tk.Button(fhacer, text="⚡ Grabar placa NUEVA (primera vez)", command=self.hacer_todo,
-                                 font=("Segoe UI", 10, "bold"), bg="#2c3e50", fg="white")
-        self.b_hacer.pack(side="left", fill="x", expand=True)
-        tk.Button(fhacer, text="↺ Reactivar", command=self.reactivar_pasos, font=("Segoe UI", 8),
-                  bg="#f39c12", fg="white").pack(side="left", padx=(4, 0), fill="y")
         for _b in (self.b_instalar, self.b_login, self.b_hacer, self.b_todonube, self.b_solonube, self.b_publicar, self.b_renom_nube, self.b_wifi_nube):
             _b.config(disabledforeground="#ecf0f1")      # que el texto se lea aunque el botón esté deshabilitado
         self.base_pasos = {b: (b.cget("text"), b.cget("bg")) for b in
@@ -3501,6 +3559,18 @@ class App:
                                   font=("Segoe UI", 8))
         self.b_cancel.config(state="normal" if self.ocupado else "disabled",
                              bg="#7f8c8d" if self.ocupado else "#95a5a6")
+        self._marcar_solapa_google()
+
+    def _marcar_solapa_google(self, mostrar=False):
+        """La solapa de Google se marca con ⚠️ si falta algo; mostrar=True la pone al frente (una sola vez)."""
+        try:
+            falta = (not self.req_ok) or (not self.login_ok) or self._api_ok is False
+            self.nb.tab(self._t_goo, text=("⚠️ Google y proyecto" if falta else self._t_goo_txt))
+            if mostrar and falta and not self._t_goo_mostrada:
+                self._t_goo_mostrada = True
+                self.nb.select(self._t_goo)
+        except (AttributeError, tk.TclError):
+            pass
 
     def _info_placa(self):
         """(se pudo consultar la nube?, ficha de la placa elegida o None). La ficha trae n, on, fv, pub, ord."""
@@ -3547,9 +3617,9 @@ class App:
         if self.ocupado:
             return r("⏳ Trabajando... mirá el registro de abajo.", GRIS)
         if not req:
-            return r("👉 Paso 1: tocá «① Instalar lo que falta» (en Requisitos).", AZUL)
+            return r("👉 Paso 1: tocá «① Instalar lo que falta» (solapa «⚙️ Google y proyecto»).", AZUL)
         if not login:
-            return r("👉 Paso 2: tocá «② Conectar con Google» (en Requisitos).", AZUL)
+            return r("👉 Paso 2: tocá «② Conectar con Google» (solapa «⚙️ Google y proyecto»).", AZUL)
         usb = bool(self._pc_prev)
         if not deploy:
             return r("🆕 Primera vez: conectá el ESP32 por USB y tocá «⚡ Grabar placa NUEVA». Crea la web y graba la placa.", NARANJA,
@@ -3563,7 +3633,7 @@ class App:
             extra = " Detecté una placa por USB." if usb else ""
             return r(f"🆕 «{n}» todavía no se actualiza por la nube. Conectala por USB y tocá «⚡ Grabar placa NUEVA».{extra}", NARANJA,
                      "Esa placa no está registrada o tiene un programa viejo. Se graba UNA vez por cable; después todo es por la nube. "
-                     "(«🌐 Solo web» sí funciona.)")
+                     "(«🌐 Solo la página» sí funciona.)")
         fv, pub = ficha.get("fv"), ficha.get("pub")
         estado = ("🟢 en línea" if ficha.get("on") else "🔴 sin conexión") + f" · firmware {fv}"
         firma = self.firma("ino")
@@ -3749,7 +3819,7 @@ class App:
         clave = self.var_clave.get()
         if not dep or not clave:
             if not silencioso:
-                messagebox.showerror("Placas en la nube", "Primero grabá la placa por primera vez con «⚡ Grabar placa NUEVA» o tocá «🌐 Solo web» (todavía no hay una página publicada).")
+                messagebox.showerror("Placas en la nube", "Primero grabá la placa por primera vez con «⚡ Grabar placa NUEVA» o tocá «🌐 Solo la página» (todavía no hay una página publicada).")
             return
         self._buscando_nube = True
         if not silencioso:
@@ -3774,7 +3844,7 @@ class App:
                     error = "El script rechazó la contraseña (¿es la misma con la que se subió?)."
                 elif "<" in t0[:300]:
                     error = ("El script publicado en Google todavía es una versión vieja y no sabe responder a «Buscar».\n\n"
-                             "Tocá «🌐 Solo web» (sube la versión nueva, no toca la placa) y después volvé a tocar «Buscar».")
+                             "Tocá «🌐 Solo la página» (sube la versión nueva, no toca la placa) y después volvé a tocar «Buscar».")
                 else:
                     error = "Respuesta rara del script: " + t0[:200]
             except Exception as e:
@@ -3789,7 +3859,7 @@ class App:
         clave = self.var_clave.get()
         ident, nombre = self._id_nube(), self._nombre_ap()
         if not dep or not clave:
-            al_terminar([], "Todavía no hay una página publicada: grabá la placa o tocá «🌐 Solo web» primero.")
+            al_terminar([], "Todavía no hay una página publicada: grabá la placa o tocá «🌐 Solo la página» primero.")
             return
 
         def tarea():
@@ -3801,15 +3871,15 @@ class App:
                 with urllib.request.urlopen(req, timeout=40) as rr:
                     txt = rr.read().decode("utf-8", "replace").lstrip()
                 if not txt.startswith("["):
-                    raise ValueError("el script no respondió la lista de placas (¿contraseña o versión vieja? probá «🌐 Solo web»)")
+                    raise ValueError("el script no respondió la lista de placas (¿contraseña o versión vieja? probá «🌐 Solo la página»)")
                 lista = json.loads(txt)
                 it = next((x for x in lista if x.get("n") == ident), None) or next((x for x in lista if x.get("nom") == nombre), None)
                 if it is None:
                     error = f"«{nombre}» no está registrada en la nube todavía."
                 elif "i2c" not in it:
-                    error = "El script publicado es de una versión anterior: tocá «🌐 Solo web» y volvé a escanear."
+                    error = "El script publicado es de una versión anterior: tocá «🌐 Solo la página» y volvé a escanear."
                 elif it.get("i2c") is None:
-                    error = (f"«{nombre}» tiene un firmware que todavía no escanea el bus I2C: mandale «📦 Solo firmware» "
+                    error = (f"«{nombre}» tiene un firmware que todavía no escanea el bus I2C: mandale «📦 Solo el programa de la placa» "
                              "(por la nube) y, cuando arranque, volvé a escanear.")
                 else:
                     encontrados = leer_i2c(it.get("i2c"))
@@ -4202,11 +4272,11 @@ class App:
             def fin():
                 if dep:
                     self.var_deploy.set(dep)
-                    self.escribir(f"✅ Publicación encontrada: {dep[:12]}… Tocá «🌐 Solo web» para comprobar y «☁️ Buscar» para ver tus placas.")
+                    self.escribir(f"✅ Publicación encontrada: {dep[:12]}… Tocá «🌐 Solo la página» para comprobar y «☁️ Buscar» para ver tus placas.")
                     self.set_estado("✅ Script elegido y publicación encontrada")
                 else:
                     self.var_deploy.set("")
-                    self.escribir("⚠️ Ese script todavía no tiene una publicación (aplicación web). Tocá «🌐 Solo web» para publicarla.")
+                    self.escribir("⚠️ Ese script todavía no tiene una publicación (aplicación web). Tocá «🌐 Solo la página» para publicarla.")
                     self.set_estado("⚠️ Script elegido, sin publicación todavía")
                 self.guardar()
             self.ui(fin)
@@ -4568,9 +4638,10 @@ class App:
                 self.req_ok = bool(node and clasp)
                 self.login_ok = bool(logueado)
                 self.refrescar_botones()
+                self._marcar_solapa_google(mostrar=True)
                 self.verificar_api()
             self.ui(flags)
-            self.set_estado("Listo." if (node and clasp and logueado) else "Faltan pasos: mirá los requisitos.")
+            self.set_estado("Listo." if (node and clasp and logueado) else "Faltan pasos: mirá la solapa «⚙️ Google y proyecto».")
         threading.Thread(target=tarea, daemon=True).start()
 
     def instalar_node(self):
@@ -5342,7 +5413,7 @@ class App:
                                 f"Estás cambiando los pines de «{nombre_ap}»:\n\n"
                                 f"   antes: {len(s0)} salidas y {len(e0)} entradas\n"
                                 f"   ahora: {len(s1)} salidas y {len(e1)} entradas\n\n"
-                                f"¿Son de «{nombre_ap}»?\nSi son de otra placa, tocá No, cerrá esta ventana y primero elegí el ESP32 en «ESP32 destino» (o escribí su nombre en «Red AP»).",
+                                f"¿Son de «{nombre_ap}»?\nSi son de otra placa, tocá No, cerrá esta ventana y primero elegí el ESP32 en «ESP32 destino» (o elegí la placa en la lista «Placa» de 🏠 Inicio).",
                                 parent=w):
                             return
                 except ValueError:
@@ -6308,7 +6379,7 @@ class App:
             nuevo_nombre = self.var_apssid.get().strip()
             if actual_esp and nuevo_nombre and nuevo_nombre != actual_esp:
                 if not messagebox.askyesno("Cambiar el nombre del ESP32",
-                        f"Este ESP32 se llama «{actual_esp}» y en «Red AP (nombre)» pusiste «{nuevo_nombre}».\n\n"
+                        f"Este ESP32 se llama «{actual_esp}» y en «Nombre» pusiste «{nuevo_nombre}».\n\n"
                         f"Si seguís, al grabarlo pasará a llamarse «{nuevo_nombre}» (mantiene su identificador y su configuración: solo cambia el nombre que se ve en la página).\n\n"
                         f"¿Grabar con el nombre nuevo?\n\n(Si fue un descuido, tocá «No» y elegí de nuevo el ESP32 en la lista.)"):
                     return False
@@ -6330,7 +6401,7 @@ class App:
             elif vpn_activa():
                 self.escribir("🛡️ Ojo: hay una VPN activa; si falla la grabación por WiFi, apagala y reintentá.")
         elif not puerto:
-            messagebox.showerror("Puerto", "Conectá el ESP32 por USB (se detecta solo) o tildá «Grabar por WiFi».")
+            messagebox.showerror("Puerto", "Conectá el ESP32 por USB (se detecta solo) o tildá «📶 En vez de USB, grabar por el WiFi de la casa».")
             return False
         if not self.clave_valida():
             return False
@@ -6497,7 +6568,7 @@ class App:
         if 5 in lista and not self.var_puerto.get().strip() and not self.var_wifi.get():
             rta = messagebox.askyesnocancel(
                 "Hacer todo",
-                "No hay ningún ESP32 conectado por cable ni «Grabar por WiFi» tildado.\n\n"
+                "No hay ningún ESP32 conectado por cable ni la casilla de WiFi tildada.\n\n"
                 "• Sí: hago la página y el script (③ y ④) y además actualizo el ESP32 POR LA NUBE (compilo, publico y le doy la orden; "
                 "sin cable ni botón BOOT).\n"
                 "• No: hago solo la página y el script (③ y ④); el ESP32 no se toca.\n"
@@ -6643,12 +6714,12 @@ class App:
                 messagebox.showerror("Renombrar", "Hay varios ESP32 en la red: primero elegí cuál en la lista «ESP32 destino».")
                 return
             else:
-                messagebox.showerror("Renombrar", "Primero tocá «🔎 Buscar» para encontrar el ESP32 en la red (o destildá «Grabar por WiFi» y usá el cable USB).")
+                messagebox.showerror("Renombrar", "Primero tocá «🔎 Buscar» para encontrar el ESP32 en la red (o destildá «📶 En vez de USB, grabar por el WiFi de la casa» y usá el cable USB).")
                 return
             donde = "por WiFi (sin cable)"
         else:
             if not self.var_puerto.get().strip():
-                messagebox.showerror("Renombrar", "Conectá el ESP32 por USB (se detecta solo) o tildá «Grabar por WiFi» y elegí el ESP32.")
+                messagebox.showerror("Renombrar", "Conectá el ESP32 por USB (se detecta solo) o tildá «📶 En vez de USB, grabar por el WiFi de la casa» y elegí el ESP32.")
                 return
             actual = self._nombre_ap()
             donde = f"por cable USB ({self.var_puerto.get().strip()})"
