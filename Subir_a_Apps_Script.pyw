@@ -5291,6 +5291,7 @@ class App:
         barra_y = ttk.Scrollbar(zona, orient="vertical", command=lienzo.yview)
         lienzo.configure(yscrollcommand=barra_y.set)
         panel.pack(in_=zona, side="right", anchor="n", padx=(8, 12))      # primero la columna derecha: así nunca queda tapada
+        panel.lift()          # el panel se creó antes que zona: sin esto queda DEBAJO de zona y no se ve
         lienzo.pack(side="left", fill="both", expand=True)
         cuerpo = tk.Frame(lienzo, bg="#f8f9fa")
         lienzo.create_window((0, 0), window=cuerpo, anchor="nw")
