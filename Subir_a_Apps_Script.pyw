@@ -5237,7 +5237,7 @@ class App:
         w.withdraw()          # se arma oculta y se muestra ya con el tamaño final (sin el parpadeo de ancho)
         w.title(f"🔌 Pines de {self._nombre_ap()}")
         w.configure(bg="#f8f9fa")
-        w.resizable(False, False)
+        w.resizable(True, True)
         w.transient(self.v)
         tk.Label(w, text=f"Elegí qué hace cada pin de «{self._nombre_ap()}»", font=("Segoe UI", 12, "bold"), bg="#f8f9fa", fg="#2c3e50").pack(pady=(10, 0))
         tk.Label(w, text="SAL = salida (relé)   ENT = entrada (contacto)   SEN = sensor (LDR, presión...)   LED = luz de la placa que indica la conexión (un solo pin)\nBOT = botón externo de cambio de red (elegí BOT en un pin libre y conectá el botón entre ese pin y GND)   — = sin usar",
@@ -5263,20 +5263,21 @@ class App:
         v_hs = tk.StringVar(value=_hel.get("salida", ""))
         v_he = tk.StringVar(value=_hel.get("entrada", ""))
         v_hm = tk.StringVar(value=str(_hel.get("min", 10)))
-        fh = tk.LabelFrame(w, text="🧊 Protección de heladera (compresor)  —  la salida espera antes de prender",
+        panel = tk.Frame(w, bg="#f8f9fa")       # columna a la derecha de la tabla de pines (el formulario se ensancha en vez de alargarse)
+        fh = tk.LabelFrame(panel, text="🧊 Protección de heladera (compresor)",
                            bg="#f8f9fa", fg="#0e3a22", font=("Segoe UI", 9, "bold"))
-        fh.pack(side="bottom", fill="x", padx=12, pady=4)
+        fh.pack(side="top", fill="x", pady=4)
         fh1 = tk.Frame(fh, bg="#f8f9fa"); fh1.pack(fill="x", padx=6, pady=(4, 2))
-        tk.Label(fh1, text="Salida:", bg="#f8f9fa", font=("Segoe UI", 9, "bold")).pack(side="left")
-        cb_hs = ttk.Combobox(fh1, textvariable=v_hs, width=10, state="readonly"); cb_hs.pack(side="left", padx=(4, 10))
-        tk.Label(fh1, text="Entrada que detecta la luz:", bg="#f8f9fa", font=("Segoe UI", 9, "bold")).pack(side="left")
-        cb_he = ttk.Combobox(fh1, textvariable=v_he, width=10, state="readonly"); cb_he.pack(side="left", padx=(4, 10))
-        tk.Label(fh1, text="Espera (min):", bg="#f8f9fa", font=("Segoe UI", 9, "bold")).pack(side="left")
-        tk.Spinbox(fh1, from_=1, to=120, textvariable=v_hm, width=5).pack(side="left", padx=4)
+        tk.Label(fh1, text="Salida:", bg="#f8f9fa", font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w", pady=1)
+        cb_hs = ttk.Combobox(fh1, textvariable=v_hs, width=10, state="readonly"); cb_hs.grid(row=0, column=1, padx=4, sticky="w")
+        tk.Label(fh1, text="Entrada de red:", bg="#f8f9fa", font=("Segoe UI", 9, "bold")).grid(row=1, column=0, sticky="w", pady=1)
+        cb_he = ttk.Combobox(fh1, textvariable=v_he, width=10, state="readonly"); cb_he.grid(row=1, column=1, padx=4, sticky="w")
+        tk.Label(fh1, text="Espera (min):", bg="#f8f9fa", font=("Segoe UI", 9, "bold")).grid(row=2, column=0, sticky="w", pady=1)
+        tk.Spinbox(fh1, from_=1, to=120, textvariable=v_hm, width=6).grid(row=2, column=1, padx=4, sticky="w")
         tk.Label(fh, text="Si hay corte de luz (la entrada queda en alarma, aunque sea un instante) la salida se apaga y la espera vuelve a empezar. "
                           "Al arrancar la placa también espera. Dejá la salida en «—» para no usar la protección. "
                           "La entrada debe estar en alarma cuando NO hay red (optoacoplado o fuente 220 V → 5 V con un capacitor que filtre los 50 Hz).",
-                 bg="#f8f9fa", fg="#7f8c8d", font=("Segoe UI", 8), wraplength=860, justify="left").pack(fill="x", padx=6, pady=(0, 4))
+                 bg="#f8f9fa", fg="#7f8c8d", font=("Segoe UI", 8), wraplength=370, justify="left").pack(fill="x", padx=6, pady=(0, 4))
 
         def refrescar_heladera(*_):
             sal = [v[1].get().strip() for v in vars_.values() if v[0].get() == "SAL" and v[1].get().strip()]
@@ -5290,6 +5291,7 @@ class App:
         barra_y = ttk.Scrollbar(zona, orient="vertical", command=lienzo.yview)
         lienzo.configure(yscrollcommand=barra_y.set)
         lienzo.pack(side="left", fill="both", expand=True)
+        panel.pack(in_=zona, side="right", anchor="n", padx=(8, 12))
         cuerpo = tk.Frame(lienzo, bg="#f8f9fa")
         lienzo.create_window((0, 0), window=cuerpo, anchor="nw")
         cuerpo.bind("<Configure>", lambda e: lienzo.configure(scrollregion=lienzo.bbox("all")))
@@ -5426,14 +5428,23 @@ class App:
             for pin in PCF_PINES:
                 vars_[pin][0].set(tipo)
 
-        def seccion_pcf(fila0):
-            fr = tk.LabelFrame(cuerpo, text="🔗 Expansor PCF8574 por I2C (relés)  —  va en los mismos SDA/SCL que la pantalla",
+        pcf_ref = []
+
+        def seccion_pcf():
+            for x in pcf_ref:
+                try:
+                    x.destroy()
+                except tk.TclError:
+                    pass
+            fr = tk.LabelFrame(panel, text="🔗 Expansor PCF8574 por I2C (relés)",
                                bg="#f8f9fa", fg="#0e3a22", font=("Segoe UI", 9, "bold"))
-            fr.grid(row=fila0, column=0, columnspan=13, sticky="we", pady=(10, 2))
+            fr.pack(side="top", fill="x", pady=(0, 4), before=fh)
+            pcf_ref[:] = [fr]
             top = tk.Frame(fr, bg="#f8f9fa"); top.pack(fill="x", padx=6, pady=(4, 2))
             tk.Label(top, text="Dirección:", bg="#f8f9fa", font=("Segoe UI", 9, "bold")).pack(side="left")
             ttk.Combobox(top, textvariable=vdir, values=PCF_DIRS, width=6, state="readonly").pack(side="left", padx=4)
-            lbl_esc = tk.Label(top, text="", bg="#f8f9fa", fg="#2c3e50", font=("Segoe UI", 8), justify="left", wraplength=560)
+            top2 = tk.Frame(fr, bg="#f8f9fa"); top2.pack(fill="x", padx=6)
+            lbl_esc = tk.Label(fr, text="", bg="#f8f9fa", fg="#2c3e50", font=("Segoe UI", 8), justify="left", wraplength=370)
 
             def escanear():
                 b_esc.config(state="disabled", text="🔍 Escaneando...")
@@ -5457,25 +5468,24 @@ class App:
                     elif len(pcfs) > 1:
                         lbl_esc.config(text=lbl_esc.cget("text") + "\nHay varios expansores: elegí en «Dirección» el de los relés.")
                 self._escanear_i2c(listo)
-            b_esc = tk.Button(top, text="🔍 Escanear I2C", command=escanear, font=("Segoe UI", 8))
-            b_esc.pack(side="left", padx=4)
-            tk.Button(top, text="Usar las 8 (R1..R8)", command=lambda: todo_pcf("SAL"), font=("Segoe UI", 8)).pack(side="left", padx=2)
-            tk.Button(top, text="Ninguna", command=lambda: todo_pcf("—"), font=("Segoe UI", 8)).pack(side="left", padx=2)
-            lbl_esc.pack(side="left", padx=6)
-            tk.Label(fr, text="El escaneo lo hace la placa al arrancar y lo manda a la nube (firmware nuevo). Los módulos de relés "
-                              "con PCF8574 se activan con nivel BAJO (en ALTO el PCF8574 casi no da corriente): si tu módulo tiene "
-                              "puente H/L, ponelo en L. Al encender, el PCF8574 deja todo en ALTO = relés apagados.",
-                     bg="#f8f9fa", fg="#7f8c8d", font=("Segoe UI", 8), wraplength=880, justify="left").pack(anchor="w", padx=6)
+            b_esc = tk.Button(top2, text="🔍 Escanear I2C", command=escanear, font=("Segoe UI", 8))
+            b_esc.pack(side="left", padx=2, pady=2)
+            tk.Button(top2, text="Usar las 8", command=lambda: todo_pcf("SAL"), font=("Segoe UI", 8)).pack(side="left", padx=2)
+            tk.Button(top2, text="Ninguna", command=lambda: todo_pcf("—"), font=("Segoe UI", 8)).pack(side="left", padx=2)
+            lbl_esc.pack(anchor="w", padx=6)
+            tk.Label(fr, text="Va en los mismos SDA/SCL que la pantalla. Los módulos de relés con PCF8574 se activan con nivel BAJO "
+                              "(puente H/L del módulo en L). Al encender, el PCF8574 deja todo en ALTO = relés apagados.",
+                     bg="#f8f9fa", fg="#7f8c8d", font=("Segoe UI", 8), wraplength=370, justify="left").pack(anchor="w", padx=6)
             grilla = tk.Frame(fr, bg="#f8f9fa"); grilla.pack(anchor="w", padx=6, pady=(2, 6))
             for k, pin in enumerate(PCF_PINES):
                 vt, vn, va = vars_[pin]
-                r0, c0 = k % 4, (k // 4) * 5
+                r0, c0 = k, 0
                 tk.Label(grilla, text=f"P{k}", width=4, font=("Segoe UI", 9, "bold"), bg="#8e44ad", fg="white").grid(row=r0, column=c0, padx=2, pady=1)
                 ttk.Combobox(grilla, textvariable=vt, values=opciones_pin(pin), width=4, state="readonly").grid(row=r0, column=c0 + 1, padx=2)
                 en = ttk.Combobox(grilla, textvariable=vn, values=NOMBRES_RAPIDOS_R, width=8)
                 en.grid(row=r0, column=c0 + 2, padx=2)
                 ca = ttk.Combobox(grilla, textvariable=va, values=["ALTO", "BAJO"], width=5, state="readonly")
-                ca.grid(row=r0, column=c0 + 3, padx=(2, 14))
+                ca.grid(row=r0, column=c0 + 3, padx=(2, 4))
                 cr = ttk.Combobox(grilla, textvariable=vres[pin], values=list(RES_ETIQ.values()), width=8, state="disabled")   # no se muestra
                 widgets[pin] = (en, ca, cr)
                 reflejar(pin)
@@ -5577,7 +5587,7 @@ class App:
                     cv.bind("<Configure>", lambda e, c=cv, i=i, n=filas: _tira_placa(c, i, n, chip))
             else:
                 tk.Frame(cuerpo, bg="#f8f9fa", width=14).grid(row=1, column=6, rowspan=filas)
-            seccion_pcf(filas + 2)
+            seccion_pcf()
             w.update_idletasks()
             if medida:                       # al cambiar de placa, la lista se reajusta (con barra si no entra)
                 ajustar_lista()
