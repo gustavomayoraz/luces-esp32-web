@@ -5290,8 +5290,8 @@ class App:
         lienzo = tk.Canvas(zona, bg="#f8f9fa", highlightthickness=0)
         barra_y = ttk.Scrollbar(zona, orient="vertical", command=lienzo.yview)
         lienzo.configure(yscrollcommand=barra_y.set)
+        panel.pack(in_=zona, side="right", anchor="n", padx=(8, 12))      # primero la columna derecha: así nunca queda tapada
         lienzo.pack(side="left", fill="both", expand=True)
-        panel.pack(in_=zona, side="right", anchor="n", padx=(8, 12))
         cuerpo = tk.Frame(lienzo, bg="#f8f9fa")
         lienzo.create_window((0, 0), window=cuerpo, anchor="nw")
         cuerpo.bind("<Configure>", lambda e: lienzo.configure(scrollregion=lienzo.bbox("all")))
