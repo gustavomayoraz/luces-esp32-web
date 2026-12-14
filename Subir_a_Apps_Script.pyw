@@ -5482,10 +5482,10 @@ class App:
                 vt, vn, va = vars_[pin]
                 r0, c0 = k, 0
                 tk.Label(grilla, text=f"P{k}", width=4, font=("Segoe UI", 9, "bold"), bg="#8e44ad", fg="white").grid(row=r0, column=c0, padx=2, pady=1)
-                ttk.Combobox(grilla, textvariable=vt, values=opciones_pin(pin), width=4, state="readonly").grid(row=r0, column=c0 + 1, padx=2)
-                en = ttk.Combobox(grilla, textvariable=vn, values=NOMBRES_RAPIDOS_R, width=8)
+                ttk.Combobox(grilla, textvariable=vt, values=opciones_pin(pin), width=3, state="readonly").grid(row=r0, column=c0 + 1, padx=2)
+                en = ttk.Combobox(grilla, textvariable=vn, values=NOMBRES_RAPIDOS_R, width=6)
                 en.grid(row=r0, column=c0 + 2, padx=2)
-                ca = ttk.Combobox(grilla, textvariable=va, values=["ALTO", "BAJO"], width=5, state="readonly")
+                ca = ttk.Combobox(grilla, textvariable=va, values=["ALTO", "BAJO"], width=4, state="readonly")
                 ca.grid(row=r0, column=c0 + 3, padx=(2, 4))
                 cr = ttk.Combobox(grilla, textvariable=vres[pin], values=list(RES_ETIQ.values()), width=8, state="disabled")   # no se muestra
                 widgets[pin] = (en, ca, cr)
@@ -5571,13 +5571,13 @@ class App:
                         nota = "solo entrada · 10 kΩ ext."
                     if nota:
                         tk.Label(ef, text=nota, bg="#f8f9fa", fg="#e67e22", font=("Segoe UI", 7)).pack(side=lado_pack, padx=3)
-                    ttk.Combobox(cuerpo, textvariable=vt, values=opciones_pin(pin), width=4, state="readonly").grid(row=fila, column=c_ctl[0], padx=2)
-                    en = ttk.Combobox(cuerpo, textvariable=vn, values=NOMBRES_RAPIDOS_R, width=8)
-                    en.grid(row=fila, column=c_ctl[1], padx=2)
-                    ca = ttk.Combobox(cuerpo, textvariable=va, values=["ALTO", "BAJO"], width=5, state="readonly")
-                    ca.grid(row=fila, column=c_ctl[2], padx=2)
+                    ttk.Combobox(cuerpo, textvariable=vt, values=opciones_pin(pin), width=3, state="readonly").grid(row=fila, column=c_ctl[0], padx=1)
+                    en = ttk.Combobox(cuerpo, textvariable=vn, values=NOMBRES_RAPIDOS_R, width=6)
+                    en.grid(row=fila, column=c_ctl[1], padx=1)
+                    ca = ttk.Combobox(cuerpo, textvariable=va, values=["ALTO", "BAJO"], width=4, state="readonly")
+                    ca.grid(row=fila, column=c_ctl[2], padx=1)
                     cr = ttk.Combobox(cuerpo, textvariable=vres[pin], values=list(RES_ETIQ.values()), width=8, state="readonly")
-                    cr.grid(row=fila, column=c_ctl[3], padx=2)
+                    cr.grid(row=fila, column=c_ctl[3], padx=1)
                     widgets[pin] = (en, ca, cr)
                     reflejar(pin)
             if con_placa:                    # la placa vista desde arriba en el medio, con el USB siempre abajo
