@@ -5263,6 +5263,8 @@ class App:
         v_hs = tk.StringVar(value=_hel.get("salida", ""))
         v_he = tk.StringVar(value=_hel.get("entrada", ""))
         v_hm = tk.StringVar(value=str(_hel.get("min", 10)))
+        _CT = {"NA": "Normal abierto (NA)", "NC": "Normal cerrado (NC)"}
+        v_hc = tk.StringVar(value=_CT.get(_hel.get("contacto", "NA"), _CT["NA"]))
         panel = tk.Frame(w, bg="#f8f9fa")       # columna a la derecha de la tabla de pines (el formulario se ensancha en vez de alargarse)
         fh = tk.LabelFrame(panel, text="🧊 Protección de heladera (compresor)",
                            bg="#f8f9fa", fg="#0e3a22", font=("Segoe UI", 9, "bold"))
@@ -5272,11 +5274,14 @@ class App:
         cb_hs = ttk.Combobox(fh1, textvariable=v_hs, width=10, state="readonly"); cb_hs.grid(row=0, column=1, padx=4, sticky="w")
         tk.Label(fh1, text="Entrada de red:", bg="#f8f9fa", font=("Segoe UI", 9, "bold")).grid(row=1, column=0, sticky="w", pady=1)
         cb_he = ttk.Combobox(fh1, textvariable=v_he, width=10, state="readonly"); cb_he.grid(row=1, column=1, padx=4, sticky="w")
-        tk.Label(fh1, text="Espera (min):", bg="#f8f9fa", font=("Segoe UI", 9, "bold")).grid(row=2, column=0, sticky="w", pady=1)
-        tk.Spinbox(fh1, from_=1, to=120, textvariable=v_hm, width=6).grid(row=2, column=1, padx=4, sticky="w")
-        tk.Label(fh, text="Si hay corte de luz (la entrada queda en alarma, aunque sea un instante) la salida se apaga y la espera vuelve a empezar. "
+        tk.Label(fh1, text="Contacto del relé:", bg="#f8f9fa", font=("Segoe UI", 9, "bold")).grid(row=2, column=0, sticky="w", pady=1)
+        ttk.Combobox(fh1, textvariable=v_hc, values=list(_CT.values()), width=19, state="readonly").grid(row=2, column=1, padx=4, sticky="w")
+        tk.Label(fh1, text="Espera (min):", bg="#f8f9fa", font=("Segoe UI", 9, "bold")).grid(row=3, column=0, sticky="w", pady=1)
+        tk.Spinbox(fh1, from_=1, to=120, textvariable=v_hm, width=6).grid(row=3, column=1, padx=4, sticky="w")
+        tk.Label(fh, text="Si hay corte de luz (aunque sea un instante) la salida se apaga y la espera vuelve a empezar. "
                           "Al arrancar la placa también espera. Dejá la salida en «—» para no usar la protección. "
-                          "La entrada debe estar en alarma cuando NO hay red (optoacoplado o fuente 220 V → 5 V con un capacitor que filtre los 50 Hz).",
+                          "Conectá el contacto del relé (bobina a 220 V) entre 3,3 V y el pin de entrada. "
+                          "NA: con luz cierra y manda 3,3 V. NC: con luz abre. Al aceptar, la entrada se configura sola (alarma y resistencia).",
                  bg="#f8f9fa", fg="#7f8c8d", font=("Segoe UI", 8), wraplength=370, justify="left").pack(fill="x", padx=6, pady=(0, 4))
 
         def refrescar_heladera(*_):
@@ -5796,7 +5801,14 @@ class App:
             if v_hs.get() in ("", "—"):
                 self.cfg.pop("heladera", None)
             else:
-                self.cfg["heladera"] = {"salida": v_hs.get(), "entrada": "" if v_he.get() in ("", "—") else v_he.get(), "min": _m}
+                _nc = v_hc.get() == _CT["NC"]
+                self.cfg["heladera"] = {"salida": v_hs.get(), "entrada": "" if v_he.get() in ("", "—") else v_he.get(), "min": _m,
+                                        "contacto": "NC" if _nc else "NA"}
+                if v_he.get() not in ("", "—"):       # la entrada queda lista: en alarma cuando NO hay red (NA: pin en 0 V; NC: pin en 3,3 V)
+                    for k_, d_ in p.items():
+                        if d_["tipo"] == "ENT" and d_["nombre"] == v_he.get():
+                            d_["alarma"] = "ALTO" if _nc else "BAJO"
+                            d_["resistencia"] = "PULLDOWN"
             niv = [d["alarma"] for k, d in p.items() if d["tipo"] == "SAL" and k != str(LED_DEF)]
             self.cfg["rele_bajo"] = "BAJO" if niv and all(n == "BAJO" for n in niv) else "ALTO"
             self.cfg["placa"] = vplaca.get()
