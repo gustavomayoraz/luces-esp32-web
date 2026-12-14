@@ -5822,9 +5822,9 @@ class App:
         w.update_idletasks()
         ajustar_lista()
         w.update_idletasks()
-        x = self.v.winfo_rootx() + 20
-        y = self.v.winfo_rooty() + 20
-        # que la ventana quede entera dentro de la pantalla
+        # centrada en la pantalla (y siempre entera dentro de ella)
+        x = (self.v.winfo_screenwidth() - w.winfo_reqwidth()) // 2
+        y = (self.v.winfo_screenheight() - w.winfo_reqheight()) // 2 - 20
         x = max(0, min(x, self.v.winfo_screenwidth() - w.winfo_reqwidth() - 10))
         y = max(0, min(y, self.v.winfo_screenheight() - w.winfo_reqheight() - 80))
         w.geometry(f"{w.winfo_reqwidth()}x{w.winfo_reqheight()}+{x}+{y}")
