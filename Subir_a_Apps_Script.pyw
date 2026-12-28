@@ -7792,22 +7792,26 @@ class App:
         self.guardar()
         self.v.destroy()
 
-    def _centrar_ventana(self):
-        """Pone la ventana centrada y entera en la pantalla, con el tamaño que dejó el usuario la última vez (si lo cambió)."""
-        self.v.update_idletasks()
+    def _tam_ideal(self):
+        """Tamaño para abrir la ventana: el que dejó el usuario, pero nunca más angosta que el contenido
+        (si la pantalla da), así no se cortan los botones de la derecha."""
         g = self.cfg.get("ventana") or {}
         w, h = self.v.winfo_reqwidth(), self.v.winfo_reqheight()
         try:
             if g.get("w") and g.get("h"):
-                w, h = max(640, int(g["w"])), max(420, int(g["h"]))
-                self._tam_usuario = True
+                w, h = max(w, int(g["w"])), max(420, int(g["h"]))
         except (TypeError, ValueError):
             pass
-        w, h = tamano_que_entra(self.v, w, h)
+        return tamano_que_entra(self.v, w, h)
+
+    def _centrar_ventana(self):
+        """Pone la ventana centrada y entera en la pantalla."""
+        self.v.update_idletasks()
+        w, h = self._tam_ideal()
         ux, uy, uw, uh = zona_util(self.v)
         ubicar_ventana(self.v, w, h, ux + (uw - w) // 2, uy + (uh - h) // 2 - 20)
         self._tam_puesto = (w, h)
-        if g.get("max"):
+        if (self.cfg.get("ventana") or {}).get("max"):
             try:
                 self.v.state("zoomed")
             except tk.TclError:
@@ -7815,7 +7819,7 @@ class App:
 
     def _ajustar_ventana(self):
         """Si el contenido cambió de tamaño, la ventana lo acompaña sin salirse de la pantalla.
-        Si el usuario le dio otro tamaño o la maximizó, no se la toca."""
+        Si el usuario ya le dio otro tamaño o la maximizó, no se la toca."""
         try:
             self.v.update_idletasks()
             if not self.v.winfo_viewable() or self.v.state() != "normal":
@@ -7824,7 +7828,7 @@ class App:
                 self._tam_usuario = True
             if self._tam_usuario:
                 return
-            w, h = tamano_que_entra(self.v, self.v.winfo_reqwidth(), self.v.winfo_reqheight())
+            w, h = self._tam_ideal()
             if (w, h) != self._tam_puesto:
                 ubicar_ventana(self.v, w, h, self.v.winfo_x(), self.v.winfo_y())
                 self._tam_puesto = (w, h)
