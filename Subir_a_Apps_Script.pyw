@@ -3048,6 +3048,106 @@ def guardar_config(cfg):
         pass
 
 
+def zona_util(v):
+    """Parte de la pantalla que no tapa la barra de tareas: (x, y, ancho, alto)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        z = wintypes.RECT()
+        if ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(z), 0) and z.right > z.left and z.bottom > z.top:
+            return z.left, z.top, z.right - z.left, z.bottom - z.top
+    except Exception:
+        pass
+    return 0, 0, v.winfo_screenwidth(), v.winfo_screenheight() - 40
+
+
+def marco_ventana(v):
+    """Lo que ocupan el borde y la barra de título de una ventana: (borde, alto de arriba)."""
+    if v.winfo_viewable():
+        b, t = v.winfo_rootx() - v.winfo_x(), v.winfo_rooty() - v.winfo_y()
+        if 0 <= b <= 30 and 0 < t <= 80:
+            return b, t
+    return 8, 31
+
+
+def tamano_que_entra(v, w, h):
+    """Achica (w, h) si hace falta para que la ventana entre entera en la zona útil de la pantalla."""
+    b, t = marco_ventana(v)
+    _, _, uw, uh = zona_util(v)
+    return min(w, uw - 2 * b), min(h, uh - t - b)
+
+
+def ubicar_ventana(v, w, h, x, y):
+    """Le da ese tamaño a la ventana y la corre lo necesario para que se vea entera."""
+    b, t = marco_ventana(v)
+    ux, uy, uw, uh = zona_util(v)
+    x = max(ux, min(x, ux + uw - w - 2 * b))
+    y = max(uy, min(y, uy + uh - h - t - b))
+    v.geometry(f"{w}x{h}+{x}+{y}")
+
+
+class PanelDesplazable(tk.Frame):
+    """Marco con barras que aparecen solas cuando el contenido (self.dentro) no entra en la ventana."""
+    def __init__(self, padre, bg="#f8f9fa", **kw):
+        super().__init__(padre, bg=bg)
+        self.lienzo = tk.Canvas(self, bg=bg, highlightthickness=0, borderwidth=0)
+        self.by = ttk.Scrollbar(self, orient="vertical", command=self.lienzo.yview)
+        self.bx = ttk.Scrollbar(self, orient="horizontal", command=self.lienzo.xview)
+        self.lienzo.configure(yscrollcommand=self.by.set, xscrollcommand=self.bx.set)
+        self.grid_rowconfigure(0, weight=1)
+        self.grid_columnconfigure(0, weight=1)
+        self.lienzo.grid(row=0, column=0, sticky="nsew")
+        self.dentro = tk.Frame(self.lienzo, bg=bg, **kw)
+        self._id = self.lienzo.create_window((0, 0), window=self.dentro, anchor="nw")
+        self.hay_y = self.hay_x = False
+        self.bind("<Configure>", self._acomodar)
+        self.dentro.bind("<Configure>", self._acomodar)
+
+    def _acomodar(self, _=None):
+        rw, rh = self.dentro.winfo_reqwidth(), self.dentro.winfo_reqheight()
+        self.lienzo.configure(width=rw, height=rh)
+        W, H = self.winfo_width(), self.winfo_height()
+        if W < 20 or H < 20:
+            return
+        gy, gx = self.by.winfo_reqwidth(), self.bx.winfo_reqheight()
+        hy = rh > H
+        hx = rw > W - (gy if hy else 0)
+        hy = rh > H - (gx if hx else 0)
+        if hy != self.hay_y:
+            self.hay_y = hy
+            if hy:
+                self.by.grid(row=0, column=1, sticky="ns")
+            else:
+                self.by.grid_remove()
+                self.lienzo.yview_moveto(0)
+        if hx != self.hay_x:
+            self.hay_x = hx
+            if hx:
+                self.bx.grid(row=1, column=0, sticky="ew")
+            else:
+                self.bx.grid_remove()
+                self.lienzo.xview_moveto(0)
+        w, h = max(rw, W - (gy if hy else 0)), max(rh, H - (gx if hx else 0))
+        self.lienzo.itemconfigure(self._id, width=w, height=h)
+        self.lienzo.configure(scrollregion=(0, 0, w, h))
+
+
+def activar_rueda(raiz):
+    """La rueda del mouse mueve el panel que está debajo; las listas desplegables no cambian de valor sin querer."""
+    def rueda(e):
+        w = e.widget
+        while w is not None and not isinstance(w, str):
+            if isinstance(w, PanelDesplazable):
+                if w.hay_y:
+                    w.lienzo.yview_scroll(-1 if e.delta > 0 else 1, "units")
+                return
+            if isinstance(w, tk.Toplevel):
+                return
+            w = getattr(w, "master", None)
+    raiz.bind_all("<MouseWheel>", rueda)
+    raiz.bind_class("TCombobox", "<MouseWheel>", lambda e: None)
+
+
 class App:
     def __init__(self):
         self.cfg = cargar_config()
@@ -3081,7 +3181,15 @@ class App:
         _PRINCIPAL[0] = self.v
         self.v.title("LUMIO · Control de luces ESP32")
         self.v.configure(bg="#f8f9fa")
-        self.v.resizable(False, False)
+        self.v.resizable(True, True)
+        self.v.minsize(640, 420)
+        self.v.grid_columnconfigure(0, weight=1)
+        # al achicar la ventana cede primero el registro (fila 4) y después las solapas (fila 3), que pasan a tener barra
+        self.v.grid_rowconfigure(3, weight=1)
+        self.v.grid_rowconfigure(4, weight=1000, minsize=62)
+        self._tam_puesto = None            # último tamaño que le dio el programa: si es otro, lo cambió el usuario
+        self._tam_usuario = False
+        activar_rueda(self.v)
 
         BG = "#f8f9fa"
         LF = ("Segoe UI", 9, "bold")
@@ -3102,6 +3210,7 @@ class App:
         self.lbl_asist = tk.Label(self.v, text="🧭 Revisando el estado...", font=("Segoe UI", 10, "bold"), bg="#ecf0f1",
                                   fg="#2c3e50", anchor="w", justify="left", wraplength=840, padx=10, pady=6)
         self.lbl_asist.grid(row=1, column=0, columnspan=2, sticky="ew", padx=12, pady=(2, 4))
+        self.lbl_asist.bind("<Configure>", lambda e: self.lbl_asist.config(wraplength=max(300, e.width - 24)))
 
         # ---------- variables (las mismas de siempre: la configuración guardada no cambia) ----------
         self.var_carpeta = tk.StringVar(value=self.cfg["carpeta"])
@@ -3132,8 +3241,10 @@ class App:
         self.nb.grid(row=3, column=0, columnspan=2, sticky="nsew", padx=12, pady=(2, 4))
 
         def solapa(titulo, ayuda):
-            p = tk.Frame(self.nb, bg=BG, padx=8, pady=6)
-            self.nb.add(p, text=titulo)
+            pd = PanelDesplazable(self.nb, bg=BG, padx=8, pady=6)
+            self.nb.add(pd, text=titulo)
+            p = pd.dentro
+            p.pestana = pd
             tk.Label(p, text=ayuda, bg=BG, fg=GRIS, font=("Segoe UI", 9), anchor="w", justify="left",
                      wraplength=820).pack(fill="x", pady=(0, 4))
             return p
@@ -3144,14 +3255,15 @@ class App:
                         "También sirve para cambiarle el nombre o el WiFi a una placa que ya funciona.")
         t_goo = solapa("⚙️ Google y proyecto", "Se configura una sola vez: los programas que hacen falta, la cuenta de Google "
                        "y los datos del script. Si algo falta, esta solapa se marca con ⚠️.")
-        self._t_goo = t_goo
+        self._t_goo = t_goo.pestana
         self._t_goo_txt = "⚙️ Google y proyecto"
         self._t_goo_mostrada = False
 
         # ===== SOLAPA 🏠 INICIO =====
         cini = tk.Frame(t_ini, bg=BG); cini.pack(fill="x")
-        izq = tk.Frame(cini, bg=BG); izq.grid(row=0, column=0, sticky="n", padx=(0, 6))
-        der = tk.Frame(cini, bg=BG); der.grid(row=0, column=1, sticky="n", padx=(6, 0))
+        izq = tk.Frame(cini, bg=BG); izq.grid(row=0, column=0, sticky="new", padx=(0, 6))
+        der = tk.Frame(cini, bg=BG); der.grid(row=0, column=1, sticky="new", padx=(6, 0))
+        cini.grid_columnconfigure((0, 1), weight=1)
 
         nf = tk.LabelFrame(izq, text="1️⃣ ¿Con qué placa trabajás?", bg=BG, font=LF)
         nf.pack(fill="x", pady=2)
@@ -3167,7 +3279,7 @@ class App:
         self._buscando_nube = False
         self._forzar_cable = False
         self.cb_nube = ttk.Combobox(fw3, textvariable=self.var_nube, width=34, state="readonly")
-        self.cb_nube.pack(side="left", padx=4)
+        self.cb_nube.pack(side="left", padx=4, fill="x", expand=True)
         self.cb_nube.bind("<<ComboboxSelected>>", self._al_elegir_nube)
         self.b_nube = tk.Button(fw3, text="☁️ Buscar", command=self.buscar_nube, bg="#16a085", fg="white",
                                 font=("Segoe UI", 9, "bold"))
@@ -3245,7 +3357,7 @@ class App:
         ef = tk.LabelFrame(der, text="🌐 Enlace de la página (para el celular)", bg=FONDO_ENLACE, font=LF)
         ef.pack(fill="x", pady=2)
         fe = tk.Frame(ef, bg=FONDO_ENLACE); fe.pack(fill="x", padx=6, pady=3)
-        tk.Entry(fe, textvariable=self.var_url, width=26, state="readonly", readonlybackground="#ffffff").pack(side="left", padx=2)
+        tk.Entry(fe, textvariable=self.var_url, width=26, state="readonly", readonlybackground="#ffffff").pack(side="left", padx=2, fill="x", expand=True)
         tk.Button(fe, text="📋 Copiar", command=self.copiar_url).pack(side="left", padx=2)
         self.b_abrir_web = tk.Button(fe, text="🌐 Abrir", command=lambda: webbrowser.open(self.var_url.get()))
         self.b_abrir_web.pack(side="left", padx=2)
@@ -3272,8 +3384,9 @@ class App:
 
         # ===== SOLAPA 📶 WIFI Y CONTRASEÑAS =====
         cwi = tk.Frame(t_wifi, bg=BG); cwi.pack(fill="x")
+        cwi.grid_columnconfigure((0, 1), weight=1)
         seg = tk.LabelFrame(cwi, text="🔐 Contraseñas y WiFi (se graban en la placa elegida)", bg=BG, font=LF)
-        seg.grid(row=0, column=0, sticky="n", padx=(0, 6))
+        seg.grid(row=0, column=0, sticky="new", padx=(0, 6))
         self.ent_clave = self._campo(seg, "Contraseña web", self.var_clave, True)
         self.ent_wpass = None
         self._campo_redes(seg)
@@ -3289,7 +3402,7 @@ class App:
                            "(clave de 8 letras o más; vacía = abierta).",
                  font=("Segoe UI", 8), bg=BG, fg=GRIS, justify="left", wraplength=330).pack(anchor="w", padx=6, pady=(2, 4))
         cam = tk.LabelFrame(cwi, text="✏️ Cambiarle algo a una placa que ya funciona", bg=BG, font=LF)
-        cam.grid(row=0, column=1, sticky="n", padx=(6, 0))
+        cam.grid(row=0, column=1, sticky="new", padx=(6, 0))
         tk.Label(cam, text="Por la nube (la placa tiene que estar 🟢 en línea):", bg=BG, fg=GRIS,
                  font=("Segoe UI", 8)).pack(anchor="w", padx=6, pady=(4, 0))
         self.b_renom_nube = tk.Button(cam, text="✏️ Cambiarle el nombre", command=self.renombrar_nube,
@@ -3306,8 +3419,9 @@ class App:
 
         # ===== SOLAPA ⚙️ GOOGLE Y PROYECTO =====
         cgo = tk.Frame(t_goo, bg=BG); cgo.pack(fill="x")
+        cgo.grid_columnconfigure((0, 1), weight=1)
         marco = tk.LabelFrame(cgo, text="🔍 Requisitos (una sola vez)", bg=BG, font=LF)
-        marco.grid(row=0, column=0, sticky="n", padx=(0, 6))
+        marco.grid(row=0, column=0, sticky="new", padx=(0, 6))
         self.lbl_node = self._fila(marco, "Node.js")
         self.lbl_clasp = self._fila(marco, "clasp")
         self.lbl_login = self._fila(marco, "Cuenta de Google")
@@ -3316,7 +3430,7 @@ class App:
         self.b_api.pack(anchor="w", padx=6, pady=(2, 3))
 
         datos = tk.LabelFrame(cgo, text="📄 Datos del proyecto (script de Google)", bg=BG, font=LF)
-        datos.grid(row=0, column=1, sticky="n", padx=(6, 0))
+        datos.grid(row=0, column=1, sticky="new", padx=(6, 0))
         f = tk.Frame(datos, bg=BG); f.pack(fill="x", padx=6, pady=2)
         tk.Label(f, text="Carpeta (auto)", width=14, anchor="w", bg=BG).pack(side="left")
         tk.Entry(f, textvariable=self.var_carpeta, width=26).pack(side="left", padx=2)
@@ -3375,12 +3489,13 @@ class App:
                            (self.b_instalar, self.b_login, self.b_todo, self.b_subir, self.b_cargar)}
 
         fila = tk.Frame(self.v, bg=BG)
-        fila.grid(row=4, column=0, columnspan=2, sticky="ew", padx=12, pady=(2, 2))
+        fila.grid(row=4, column=0, columnspan=2, sticky="nsew", padx=12, pady=(2, 2))
+        fila.grid_rowconfigure(0, weight=1)
         fila.grid_columnconfigure(0, weight=1)
         self.log = scrolledtext.ScrolledText(fila, width=60, height=8, font=("Consolas", 9),
                                              bg="#1e1e1e", fg="#dcdcdc", state="disabled")
         self.log.tag_configure("verde", foreground="#2ecc71", font=("Consolas", 9, "bold"))
-        self.log.grid(row=0, column=0, sticky="ew")
+        self.log.grid(row=0, column=0, sticky="nsew")
 
         fbarra = tk.Frame(self.v, bg=self.v.cget("bg"))
         fbarra.grid(row=5, column=0, columnspan=2, sticky="ew", padx=12, pady=2)
@@ -4653,6 +4768,7 @@ class App:
                     "librerias_extra": self.cfg.get("librerias_extra") or [],
                     "librerias_zip": self.cfg.get("librerias_zip") or [],
                     "led_migrado": True,
+                    "ventana": self.cfg.get("ventana") or {},
                     "id_v": 1,
                     "drive_ordenado": self.cfg.get("drive_ordenado", ""),
                     "id_activo": getattr(self, "_id_activo", None) or "",
@@ -5265,7 +5381,9 @@ class App:
         v_hm = tk.StringVar(value=str(_hel.get("min", 10)))
         _CT = {"NA": "Normal abierto (NA)", "NC": "Normal cerrado (NC)"}
         v_hc = tk.StringVar(value=_CT.get(_hel.get("contacto", "NA"), _CT["NA"]))
-        panel = tk.Frame(w, bg="#f8f9fa")       # columna a la derecha de la tabla de pines (el formulario se ensancha en vez de alargarse)
+        zona = PanelDesplazable(w)              # la tabla, la columna de la derecha y las aclaraciones: con barras si no entran
+        cuerpo = tk.Frame(zona.dentro, bg="#f8f9fa")
+        panel = tk.Frame(zona.dentro, bg="#f8f9fa")       # columna a la derecha de la tabla de pines (el formulario se ensancha en vez de alargarse)
         fh = tk.LabelFrame(panel, text="🧊 Protección de heladera (compresor)",
                            bg="#f8f9fa", fg="#0e3a22", font=("Segoe UI", 9, "bold"))
         fh.pack(side="top", fill="x", pady=4)
@@ -5291,21 +5409,12 @@ class App:
             cb_he.config(values=["—"] + ent)
             if v_hs.get() not in sal: v_hs.set("—")
             if v_he.get() not in ent: v_he.set("—")
-        zona = tk.Frame(w, bg="#f8f9fa"); zona.pack(side="top", fill="both", expand=True, padx=(12, 0), pady=6)
-        lienzo = tk.Canvas(zona, bg="#f8f9fa", highlightthickness=0)
-        barra_y = ttk.Scrollbar(zona, orient="vertical", command=lienzo.yview)
-        lienzo.configure(yscrollcommand=barra_y.set)
-        panel.pack(in_=zona, side="right", anchor="n", padx=(8, 12))      # primero la columna derecha: así nunca queda tapada
-        panel.lift()          # el panel se creó antes que zona: sin esto queda DEBAJO de zona y no se ve
-        lienzo.pack(side="left", fill="both", expand=True)
-        cuerpo = tk.Frame(lienzo, bg="#f8f9fa")
-        lienzo.create_window((0, 0), window=cuerpo, anchor="nw")
-        cuerpo.bind("<Configure>", lambda e: lienzo.configure(scrollregion=lienzo.bbox("all")))
-
-        def _rueda(e):
-            if barra_y.winfo_ismapped():
-                lienzo.yview_scroll(-1 if e.delta > 0 else 1, "units")
-        w.bind("<MouseWheel>", _rueda)
+        zona.pack(side="top", fill="both", expand=True, padx=(12, 0), pady=6)
+        zona.dentro.grid_columnconfigure(0, weight=1)
+        cuerpo.grid(row=0, column=0, sticky="nw")
+        panel.grid(row=0, column=1, sticky="ne", padx=(8, 12))
+        notas = tk.Frame(zona.dentro, bg="#f8f9fa")
+        notas.grid(row=1, column=0, columnspan=2, pady=(6, 0))
         vars_ = {}
         vres = {}
         widgets = {}
@@ -5595,35 +5704,20 @@ class App:
                 tk.Frame(cuerpo, bg="#f8f9fa", width=14).grid(row=1, column=6, rowspan=filas)
             seccion_pcf()
             w.update_idletasks()
-            if medida:                       # al cambiar de placa, la lista se reajusta (con barra si no entra)
-                ajustar_lista()
+            if w.winfo_viewable():           # al cambiar de placa, la ventana se reajusta (con barra si no entra)
                 ajustar_ventana()
-        medida = []
 
         def ajustar_ventana():
             """Al cambiar de placa o de formato la ventana cambia de alto: se vuelve a medir para que no se corten los botones."""
             try:
                 w.update_idletasks()
-                ancho, alto_w = w.winfo_reqwidth(), w.winfo_reqheight()
-                x = max(0, min(w.winfo_x(), w.winfo_screenwidth() - ancho - 10))
-                y = max(0, min(w.winfo_y(), w.winfo_screenheight() - alto_w - 80))
-                w.geometry(f"{ancho}x{alto_w}+{x}+{y}")
-            except Exception:
+                if w.state() == "zoomed":
+                    return
+                ancho, alto = tamano_que_entra(w, w.winfo_reqwidth(), w.winfo_reqheight())
+                ubicar_ventana(w, ancho, alto, w.winfo_x(), w.winfo_y())
+            except tk.TclError:
                 pass
 
-        def ajustar_lista():
-            w.update_idletasks()
-            if not medida:
-                medida.append(w.winfo_reqheight() - lienzo.winfo_reqheight())     # títulos + botones
-            tope = max(300, w.winfo_screenheight() - 120)
-            alto = min(cuerpo.winfo_reqheight(), tope - medida[0])
-            lienzo.configure(width=cuerpo.winfo_reqwidth(), height=alto)
-            if alto < cuerpo.winfo_reqheight():
-                if not barra_y.winfo_ismapped():
-                    barra_y.pack(side="left", fill="y")
-            else:
-                barra_y.pack_forget()
-            lienzo.yview_moveto(0)
         def cambiar_placa(*_):
             nueva, actual = vplaca.get(), self.cfg.get("placa", PLACA_DEFECTO)
             if nueva == actual:
@@ -5733,15 +5827,15 @@ class App:
             ent.focus_set()
         tk.Button(fp, text="🔍 Todas las placas...", command=buscar_placa, font=("Segoe UI", 8)).pack(side="left", padx=4)
         dibujar()
-        tk.Label(w, text="Nombre: elegí R1, R2... / E1, E2... del combo (los que ya usaste no aparecen) o escribí el tuyo; vacío = automático.  Columna ALTO/BAJO: en ENT es el nivel de ALARMA y en SAL el nivel que ACTIVA el relé (elegí uno por cada salida); Resistencia (solo ENT, se pone sola al revés de la alarma: ALTO→Pull-down, BAJO→Pull-up; podés cambiarla): Pull-up = reposo en ALTO (contacto a GND), Pull-down = reposo en BAJO (contacto a 3,3 V), Ninguna = flotante.",
+        tk.Label(notas, text="Nombre: elegí R1, R2... / E1, E2... del combo (los que ya usaste no aparecen) o escribí el tuyo; vacío = automático.  Columna ALTO/BAJO: en ENT es el nivel de ALARMA y en SAL el nivel que ACTIVA el relé (elegí uno por cada salida); Resistencia (solo ENT, se pone sola al revés de la alarma: ALTO→Pull-down, BAJO→Pull-up; podés cambiarla): Pull-up = reposo en ALTO (contacto a GND), Pull-down = reposo en BAJO (contacto a 3,3 V), Ninguna = flotante.",
                  font=("Segoe UI", 8), bg="#f8f9fa", fg="#7f8c8d", wraplength=900, justify="center").pack()
-        tk.Label(w, text="Fijos (no se pueden usar): " + _bd["fijos"],
+        tk.Label(notas, text="Fijos (no se pueden usar): " + _bd["fijos"],
                  font=("Segoe UI", 8), bg="#f8f9fa", fg="#7f8c8d", wraplength=900, justify="center").pack()
         if _bd.get("aviso"):
-            tk.Label(w, text="ℹ️ " + _bd["aviso"], font=("Segoe UI", 8), bg="#f8f9fa", fg="#2980b9",
+            tk.Label(notas, text="ℹ️ " + _bd["aviso"], font=("Segoe UI", 8), bg="#f8f9fa", fg="#2980b9",
                      wraplength=900, justify="center").pack()
         lbl = tk.Label(w, text="", bg="#f8f9fa", fg="#2c3e50", font=("Segoe UI", 9, "bold"))
-        lbl.pack(pady=2)
+        lbl.pack(side="bottom", pady=2, before=zona)
 
         def leer():
             r = {str(p): {"tipo": v[0].get(), "nombre": v[1].get().strip(), "alarma": v[2].get(),
@@ -5832,14 +5926,11 @@ class App:
         w.protocol("WM_DELETE_WINDOW", cancelar)
         tk.Button(bf, text="Cancelar", command=cancelar, width=10).pack(side="left", padx=4)
         w.update_idletasks()
-        ajustar_lista()
-        w.update_idletasks()
         # centrada en la pantalla (y siempre entera dentro de ella)
-        x = (self.v.winfo_screenwidth() - w.winfo_reqwidth()) // 2
-        y = (self.v.winfo_screenheight() - w.winfo_reqheight()) // 2 - 20
-        x = max(0, min(x, self.v.winfo_screenwidth() - w.winfo_reqwidth() - 10))
-        y = max(0, min(y, self.v.winfo_screenheight() - w.winfo_reqheight() - 80))
-        w.geometry(f"{w.winfo_reqwidth()}x{w.winfo_reqheight()}+{x}+{y}")
+        ancho, alto = tamano_que_entra(w, w.winfo_reqwidth(), w.winfo_reqheight())
+        ux, uy, uw, uh = zona_util(w)
+        w.minsize(600, 360)
+        ubicar_ventana(w, ancho, alto, ux + (uw - ancho) // 2, uy + (uh - alto) // 2 - 20)
         w.deiconify()
         w.lift()
         w.focus_set()
@@ -7697,28 +7788,62 @@ class App:
                 return
         matar_arbol(self.proc_actual)
         matar_huerfanos()
+        self._recordar_ventana()
         self.guardar()
         self.v.destroy()
 
     def _centrar_ventana(self):
-        """Pone la ventana centrada SIN fijarle un tamaño: crece sola con el contenido y nunca se corta."""
+        """Pone la ventana centrada y entera en la pantalla, con el tamaño que dejó el usuario la última vez (si lo cambió)."""
         self.v.update_idletasks()
+        g = self.cfg.get("ventana") or {}
         w, h = self.v.winfo_reqwidth(), self.v.winfo_reqheight()
-        x = max(0, (self.v.winfo_screenwidth() - w) // 2)
-        y = max(0, (self.v.winfo_screenheight() - h) // 2 - 20)
-        self.v.geometry(f"+{x}+{y}")
+        try:
+            if g.get("w") and g.get("h"):
+                w, h = max(640, int(g["w"])), max(420, int(g["h"]))
+                self._tam_usuario = True
+        except (TypeError, ValueError):
+            pass
+        w, h = tamano_que_entra(self.v, w, h)
+        ux, uy, uw, uh = zona_util(self.v)
+        ubicar_ventana(self.v, w, h, ux + (uw - w) // 2, uy + (uh - h) // 2 - 20)
+        self._tam_puesto = (w, h)
+        if g.get("max"):
+            try:
+                self.v.state("zoomed")
+            except tk.TclError:
+                pass
 
     def _ajustar_ventana(self):
-        """Si el contenido creció y la ventana quedó fuera de la pantalla, la corre para que se vea entera."""
+        """Si el contenido cambió de tamaño, la ventana lo acompaña sin salirse de la pantalla.
+        Si el usuario le dio otro tamaño o la maximizó, no se la toca."""
         try:
-            self.v.geometry("")                 # vuelve a tamaño automático (se ajusta al contenido)
             self.v.update_idletasks()
-            w, h = self.v.winfo_reqwidth(), self.v.winfo_reqheight()
-            x, y = self.v.winfo_x(), self.v.winfo_y()
-            nx = max(0, min(x, self.v.winfo_screenwidth() - w - 10))
-            ny = max(0, min(y, self.v.winfo_screenheight() - h - 60))
-            if (nx, ny) != (x, y):
-                self.v.geometry(f"+{nx}+{ny}")
+            if not self.v.winfo_viewable() or self.v.state() != "normal":
+                return
+            if (self.v.winfo_width(), self.v.winfo_height()) != self._tam_puesto:
+                self._tam_usuario = True
+            if self._tam_usuario:
+                return
+            w, h = tamano_que_entra(self.v, self.v.winfo_reqwidth(), self.v.winfo_reqheight())
+            if (w, h) != self._tam_puesto:
+                ubicar_ventana(self.v, w, h, self.v.winfo_x(), self.v.winfo_y())
+                self._tam_puesto = (w, h)
+        except tk.TclError:
+            pass
+
+    def _recordar_ventana(self):
+        """Anota el tamaño que eligió el usuario para abrirla igual la próxima vez."""
+        try:
+            g = dict(self.cfg.get("ventana") or {})
+            est = self.v.state()
+            if est == "zoomed":
+                g["max"] = True
+            elif est == "normal":
+                g.pop("max", None)
+                tam = (self.v.winfo_width(), self.v.winfo_height())
+                if self._tam_usuario or tam != self._tam_puesto:
+                    g["w"], g["h"] = tam
+            self.cfg["ventana"] = g
         except tk.TclError:
             pass
 
