@@ -1,6 +1,49 @@
-# Luces ESP32 Web
+# LUMIO · Luces ESP32 Web
 
 Control de luces/relés, entradas y sensores con **ESP32** desde el celular, mediante una página web hecha con **Google Apps Script** (varias placas en una sola página).
+
+![Módulo de 8 relés manejado por un ESP32-S2 Mini, con su pantalla LCD encendida](imagenes/placa-en-marcha.jpg)
+
+## Así se ve LUMIO
+
+LUMIO prende y apaga luces de verdad: tocás un botón en el celular, la orden viaja por internet y el **ESP32** acciona el **relé** que corta o da paso a la corriente de la lámpara.
+
+**📱 Celular → ☁️ Internet → 📟 ESP32 → 🔌 Relé → 💡 Luz**
+
+### En el celular
+
+| Prender y apagar | Preguntar por voz |
+|:---:|:---:|
+| <img src="imagenes/celular-luces.png" width="300" alt="Página de LUMIO en el celular con tres luces y sus botones"> | <img src="imagenes/celular-voz.png" width="300" alt="Página de LUMIO respondiendo si la luz del living está prendida"> |
+| Cada luz tiene su botón. La del patio se maneja sola por horario. | Le preguntás y te contesta por escrito y hablando. |
+
+*Pantallas con datos de ejemplo.*
+
+### Los relés y la pantalla
+
+| Relés | Pantalla LCD |
+|:---:|:---:|
+| <img src="imagenes/reles-prendidos.jpg" width="420" alt="Módulo azul de 8 relés con dos luces rojas encendidas"> | <img src="imagenes/pantalla-lcd.jpg" width="420" alt="Pantalla LCD que dice WiFi OK, Nube OK, R1 y E1 OK"> |
+| Módulo de 8 relés con un ESP32-S2 Mini. Las luces rojas marcan los dos relés que están prendidos. | Muestra si hay WiFi y conexión con la nube, qué placa es (**R1** = Reles1) y cómo está la entrada 1 (**E1:OK** = sin alarma). |
+
+### Menos cables: relés por I2C
+
+<img src="imagenes/modulo-reles-i2c.jpg" width="600" alt="Módulo rojo de 8 relés con una plaquita PCF8574 encima">
+
+Con una plaquita **PCF8574**, los 8 relés se manejan con solo dos cables de datos, los mismos que usa la pantalla. También se pueden conectar los relés directo a los pines del ESP32.
+
+### Las placas
+
+<img src="imagenes/placas-esp32.jpg" width="600" alt="Tres placas ESP32 numeradas: una suelta, una en base con borneras y una en base con pines">
+
+Sirven los ESP32 comunes de 30 y 38 pines y el ESP32-S2 Mini, sueltos o montados en una base con borneras o pines. Se pueden usar varias placas a la vez y todas aparecen en la misma página.
+
+<details>
+<summary>📷 Ver todo el equipo junto</summary>
+
+<img src="imagenes/todo-el-equipo.jpg" width="600" alt="Todo el equipo: módulos de relés, pantalla LCD y placas ESP32">
+
+</details>
 
 ## Qué incluye
 - `Subir_a_Apps_Script.pyw`: programa de escritorio (Python 3 + Tkinter, Windows) que hace todo:
