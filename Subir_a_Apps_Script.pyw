@@ -1408,7 +1408,7 @@ AYUDAS = {
     "🌐 Abrir": "Abre la página en el navegador de la PC.",
     "🔌 Salidas, entradas y botón": "Elegí qué hace cada pin: luces/relés, entradas, botón externo, LED y relés del PCF8574.",
     "📡 Sensores y reglas": "Agregá sensores (temperatura, 4-20 mA...) y reglas automáticas.",
-    "📚 Librerías": "Librerías de Arduino que necesitan los sensores. Normalmente no hace falta tocarlo.",
+    "📚 Librerías": "Listado de librerías de Arduino por abecedario, para usar un módulo nuevo en «Código propio». Las que LUMIO necesita se instalan solas.",
     "Mostrar contraseñas": "Muestra u oculta las claves escritas en esta solapa.",
     "🗑️": "Borra de la lista la red WiFi elegida.",
     "📶 Cambiarle el WiFi": "Le manda a la placa elegida otra red WiFi y clave, por la nube. Tiene que estar en línea.",
@@ -1744,6 +1744,7 @@ CONFIG_DEFECTO = {
     "codigo_extra": {},
     "librerias_extra": [],
     "librerias_zip": [],
+    "librerias_ver": {},
     "hechos": {},
     "cuenta": "",
     "placa": "ESP32 de 30 pines",
@@ -2578,6 +2579,8 @@ def cabeceras_libreria(nombre):
             for ln in f:
                 if ln.lower().startswith("includes="):
                     hs = [h.strip() for h in ln.split("=", 1)[1].split(",") if h.strip().lower().endswith(".h")]
+                    # algunas anuncian archivos que ya no traen: incluirlos haría fallar la compilación
+                    hs = [h for h in hs if os.path.isfile(os.path.join(base, "src", h)) or os.path.isfile(os.path.join(base, h))]
                     if hs:
                         return hs[:4]
     except OSError:
@@ -2593,8 +2596,135 @@ def cabeceras_libreria(nombre):
             for h in hs:
                 if re.sub(r"[^a-z0-9]", "", h[:-2].lower()) == clave:
                     return [h]
-            return hs[:2]
+            parecidos = [h for h in hs if clave and re.sub(r"[^a-z0-9]", "", h.lower()).startswith(clave)]
+            return parecidos[:1] or hs[:2]
     return []
+
+
+# ---------- catálogo de librerías (el mismo del Arduino IDE) ----------
+# Las más útiles para un LUMIO: nombre exacto en el catálogo -> para qué sirve, en castellano.
+RECOMENDADAS = {
+    "Adafruit ADS1X15": "Lee sensores analógicos y de 4–20 mA con el módulo ADS1115 (I2C).",
+    "Adafruit AHTX0": "Temperatura y humedad con los sensores AHT10, AHT20 y AHT21 (I2C).",
+    "Adafruit BME280 Library": "Temperatura, humedad y presión del aire con el sensor BME280 (I2C).",
+    "Adafruit BMP280 Library": "Temperatura y presión del aire con el sensor BMP280 (I2C).",
+    "Adafruit INA219": "Mide tensión y corriente continua con el módulo INA219 (I2C).",
+    "Adafruit MCP23017 Arduino Library": "Suma 16 entradas o salidas por I2C con el expansor MCP23017.",
+    "Adafruit NeoPixel": "Tiras y aros de LED de colores WS2812 (NeoPixel).",
+    "Adafruit SSD1306": "Pantallas OLED chicas de 128×64 o 128×32 (I2C).",
+    "BH1750": "Mide la luz del ambiente en lux con el sensor BH1750 (I2C).",
+    "DallasTemperature": "Temperatura con la sonda DS18B20. LUMIO la instala sola si agregás ese sensor.",
+    "DHT sensor library": "Temperatura y humedad con DHT11 y DHT22. LUMIO la instala sola si agregás ese sensor.",
+    "ESP32Servo": "Mueve servomotores desde un ESP32.",
+    "HX711": "Balanzas y celdas de carga con el módulo HX711.",
+    "IRremoteESP8266": "Manda y recibe señales de control remoto infrarrojo (aire acondicionado, TV). También sirve para ESP32.",
+    "MFRC522": "Lee tarjetas y llaveros RFID con el módulo RC522.",
+    "ModbusMaster": "Habla con medidores, variadores y otros equipos Modbus RTU (RS485).",
+    "NewPing": "Mide distancia con sensores ultrasónicos como el HC-SR04 (nivel de un tanque, por ejemplo).",
+    "PCF8574 library": "Suma 8 entradas o salidas por I2C con el expansor PCF8574.",
+    "PZEM004Tv30": "Mide consumo eléctrico de 220 V (tensión, corriente, potencia y energía) con el PZEM-004T v3.",
+    "RTClib": "Reloj con pila DS3231 o DS1307: mantiene la hora sin internet.",
+    "U8g2": "Pantallas OLED y LCD gráficas de muchos modelos, con varios tamaños de letra.",
+    "rc-switch": "Manda y recibe controles remotos de 433 MHz (portones, enchufes).",
+}
+RUBROS = {"Communication": "Comunicación", "Data Processing": "Procesamiento de datos", "Data Storage": "Guardar datos",
+          "Device Control": "Control de dispositivos", "Display": "Pantallas", "Other": "Otros", "Sensors": "Sensores",
+          "Signal Input/Output": "Entradas y salidas", "Timing": "Tiempo y reloj", "Uncategorized": "Sin rubro"}
+_CATALOGO = {"clave": None, "libs": {}}
+
+
+def clave_version(v):
+    """Para ordenar versiones: 1.10 es más nueva que 1.9, 2.8 es igual a 2.8.0 y una beta va antes que la final."""
+    base, _, pre = str(v).split("+", 1)[0].partition("-")
+    nums = [int(x) for x in re.findall(r"\d+", base)]
+    nums += [0] * (4 - len(nums))
+    return (nums, 0 if pre else 1, [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in re.findall(r"\d+|[A-Za-z]+", pre)])
+
+
+def ultima_version(versiones):
+    """La más nueva que no sea de prueba (beta, alpha...); si son todas de prueba, la más nueva."""
+    finales = [v for v in versiones if "-" not in v]
+    return max(finales or versiones, key=clave_version) if versiones else ""
+
+
+def ruta_catalogo():
+    return os.path.join(os.environ.get("ARDUINO_DIRECTORIES_DATA") or os.path.join(DEPS_ARDUINO, "data"), "library_index.json")
+
+
+def leer_catalogo():
+    """Todas las librerías del catálogo de Arduino: {nombre: {versiones, frase, detalle, autor, web, rubro, deps, esp32}}.
+    Se lee del archivo que ya baja arduino-cli (anda sin internet). Son 60 MB: se interpreta de a una librería para no
+    congelar la ventana y se guarda en memoria solo lo que se muestra."""
+    ruta = ruta_catalogo()
+    st = os.stat(ruta)
+    clave = (ruta, st.st_mtime, st.st_size)
+    if _CATALOGO["clave"] == clave:
+        return _CATALOGO["libs"]
+    with open(ruta, "r", encoding="utf-8") as f:
+        txt = f.read()
+    m = re.search(r'"libraries"\s*:\s*\[', txt)
+    if not m:
+        raise ValueError("el catálogo no tiene la lista de librerías")
+    dec, sep, pos = json.JSONDecoder(), re.compile(r"[\s,]*"), m.end()
+    libs, mejor = {}, {}
+    while True:
+        pos = sep.match(txt, pos).end()
+        if txt[pos] == "]":
+            break
+        x, pos = dec.raw_decode(txt, pos)
+        n, v = x.get("name"), x.get("version")
+        if not n or not v:
+            continue
+        d = libs.setdefault(n, {"versiones": []})
+        d["versiones"].append(v)
+        orden = ("-" not in v, clave_version(v))
+        if n not in mejor or orden > mejor[n]:          # la descripción es la de la última versión
+            mejor[n] = orden
+            arqs = x.get("architectures") or ["*"]
+            d.update(frase=(x.get("sentence") or "").strip(), detalle=(x.get("paragraph") or "").strip(),
+                     autor=re.sub(r"\s*<[^>]*>", "", x.get("author") or "").strip(), web=x.get("website") or "",
+                     rubro=x.get("category") or "", deps=[q.get("name", "") for q in x.get("dependencies") or []],
+                     esp32="*" in arqs or "esp32" in arqs)
+    for d in libs.values():
+        d["versiones"].sort(key=clave_version, reverse=True)
+    _CATALOGO.update(clave=clave, libs=libs)
+    return libs
+
+
+def librerias_instaladas():
+    """{nombre: versión} mirando la carpeta de librerías (al instante, sin arduino-cli)."""
+    out = {}
+    try:
+        carpetas = os.listdir(carpeta_libs())
+    except OSError:
+        return out
+    for c in carpetas:
+        try:
+            with open(os.path.join(carpeta_libs(), c, "library.properties"), encoding="utf-8", errors="replace") as f:
+                d = dict(ln.strip().split("=", 1) for ln in f if "=" in ln)
+        except OSError:
+            continue
+        out[d.get("name", "").strip() or c.replace("_", " ")] = d.get("version", "").strip()
+    return out
+
+
+def librerias_protegidas(cfg):
+    """{nombre: motivo} de las que no se tocan: las del programa y las de los sensores de CUALQUIERA de tus placas
+    (la carpeta de librerías es una sola para todas)."""
+    out = {l: "la usa LUMIO en todas las placas" for l in LIBRERIAS}
+    for pr in [cfg] + list((cfg.get("perfiles") or {}).values()):
+        for l in libs_de_sensores(pr.get("sensores")):
+            out.setdefault(l, "la usa un sensor de tus placas")
+    return out
+
+
+def versiones_en_codigo(cfg):
+    """{librería: versión elegida} de las que usa el «Código propio» de la placa: si cambia la versión, hay que volver a mandarle el programa."""
+    inc = (cfg.get("codigo_extra") or {}).get("includes") or ""
+    if not inc.strip():
+        return {}
+    return {n: v for n, v in (cfg.get("librerias_ver") or {}).items()
+            if any(f"<{h}>" in inc or f'"{h}"' in inc for h in cabeceras_libreria(n))}
 
 
 def restaurar_zips(cfg, cli, log=None):
@@ -3120,6 +3250,88 @@ class PanelDesplazable(tk.Frame):
         self.lienzo.configure(scrollregion=(0, 0, w, h))
 
 
+class ListaAZ(tk.Frame):
+    """Lista con títulos (Instaladas, Recomendadas, A, B, C...). Con la lista elegida, una letra del teclado salta a esa letra."""
+    def __init__(self, padre, al_elegir, al_doble=None, ancho=46, alto=20):
+        super().__init__(padre, bg="#f8f9fa")
+        sb = ttk.Scrollbar(self, orient="vertical")
+        self.lb = tk.Listbox(self, width=ancho, height=alto, exportselection=False, yscrollcommand=sb.set,
+                             font=("Segoe UI", 9), activestyle="none")
+        sb.config(command=self.lb.yview)
+        self.lb.pack(side="left", fill="both", expand=True)
+        sb.pack(side="left", fill="y")
+        self.filas, self.letras, self.elegida = [], {}, None
+        self.al_elegir = al_elegir
+        self.lb.bind("<<ListboxSelect>>", self._sel)
+        self.lb.bind("<Key>", self._tecla)
+        if al_doble:
+            self.lb.bind("<Double-Button-1>", lambda e: self.elegida is not None and al_doble())
+
+    def cargar(self, secciones, conservar=True):
+        """secciones = [(título, [(clave, texto)])]. Si conservar, sigue elegida la misma fila y no se mueve la lista."""
+        antes, vista = self.elegida, self.lb.yview()[0]
+        self.filas, self.letras, textos, titulos = [], {}, [], []
+        for titulo, items in secciones:
+            if not items:
+                continue
+            titulos.append(len(textos))
+            if len(titulo) == 1:
+                self.letras[titulo] = len(textos)
+            self.filas.append(None)
+            textos.append(titulo)
+            for clave, texto in items:
+                self.filas.append(clave)
+                textos.append("   " + texto)
+        self.lb.delete(0, "end")
+        self.lb.insert("end", *textos)
+        for i in titulos:
+            self.lb.itemconfig(i, bg="#dfe6e9", fg="#0e3a22", selectbackground="#dfe6e9", selectforeground="#0e3a22")
+        self.elegida = None
+        if conservar and antes is not None and antes in self.filas:
+            self.lb.yview_moveto(vista)
+            self.marcar(self.filas.index(antes), ver=False)
+        elif any(f is not None for f in self.filas):
+            self.marcar(next(i for i, f in enumerate(self.filas) if f is not None), ver=False)
+        else:
+            self.al_elegir(None)
+
+    def marcar(self, i, ver=True):
+        self.lb.selection_clear(0, "end")
+        self.lb.selection_set(i)
+        self.lb.activate(i)
+        if ver:
+            self.lb.see(i)
+        self.elegida = self.filas[i]
+        self.al_elegir(self.elegida)
+
+    def _sel(self, _=None):
+        s = self.lb.curselection()
+        if not s:
+            return
+        i = s[0]
+        if self.filas[i] is None:                 # los títulos no se eligen: pasa a la fila que sigue, o a la anterior si venía subiendo
+            sube = i > 0 and self.elegida is not None and self.elegida == self.filas[min(i + 1, len(self.filas) - 1)]
+            i = i - 1 if sube else i + 1
+        self.marcar(i)
+
+    def _tecla(self, e):
+        c = "#" if (e.char or "").isdigit() else (e.char or "").upper()
+        if c in self.letras:
+            i = self.letras[c]
+            self.lb.yview(i)
+            self.marcar(i + 1, ver=False)
+            return "break"
+
+
+def por_letra(items):
+    """[(clave, texto)] -> secciones por abecedario; lo que empieza con número o signo va en «#»."""
+    grupos = {}
+    for clave, texto in sorted(items, key=lambda x: x[1].lower()):
+        c = sin_tildes(texto[:1]).upper()
+        grupos.setdefault(c if "A" <= c <= "Z" else "#", []).append((clave, texto))
+    return sorted(grupos.items())
+
+
 def activar_rueda(raiz):
     """La rueda del mouse mueve el panel que está debajo; las listas desplegables no cambian de valor sin querer."""
     def rueda(e):
@@ -3336,7 +3548,7 @@ class App:
         boton_con_ayuda(cpf, "📡 Sensores y reglas", self.abrir_sensores, "#2980b9",
                         "Temperatura, 4-20 mA, etc., y reglas automáticas (por ejemplo: si pasa de 30°, prender R1).")
         boton_con_ayuda(cpf, "📚 Librerías", self.abrir_librerias, "#8e44ad",
-                        "Librerías extra de Arduino que usan los sensores. Normalmente no hace falta tocarlo.")
+                        "Listado de librerías de Arduino para sumar módulos nuevos: elegís cuál y qué versión. Las que LUMIO necesita se instalan solas.")
 
         # ===== SOLAPA 📶 WIFI Y CONTRASEÑAS =====
         cwi = tk.Frame(t_wifi, bg=BG); cwi.pack(fill="x")
@@ -3819,6 +4031,12 @@ class App:
             datos.append(self.var_deploy.get().strip())
         elif tipo == "gs":
             datos = [self.var_clave.get(), self.var_script.get().strip(), self.var_deploy.get().strip()]
+        if tipo != "gs":                   # solo si hay algo cargado: así no cambia la firma de las placas que no lo usan
+            if c.get("heladera"):
+                datos.append(json.dumps(c["heladera"], sort_keys=True))
+            vers = versiones_en_codigo(c)
+            if vers:
+                datos.append(json.dumps(vers, sort_keys=True))
         datos.append(MARCA_PLANTILLA)      # si cambia la version de las plantillas, los pasos se vuelven a habilitar
         if tipo != "ino":                  # la pagina cambia sin tocar el sketch: hay que subir la página, no la placa
             datos.append(MARCAS_PLANTILLA["Pagina.html"])
@@ -4724,6 +4942,9 @@ class App:
                     "codigo_extra": self.cfg.get("codigo_extra") or {},
                     "librerias_extra": self.cfg.get("librerias_extra") or [],
                     "librerias_zip": self.cfg.get("librerias_zip") or [],
+                    "librerias_ver": self.cfg.get("librerias_ver") or {},
+                    "placas_extra": self.cfg.get("placas_extra") or {},
+                    "heladera": self.cfg.get("heladera") or {},
                     "led_migrado": True,
                     "ventana": self.cfg.get("ventana") or {},
                     "id_v": 1,
@@ -5709,66 +5930,12 @@ class App:
             cbfmt.bind("<<ComboboxSelected>>", cambiar_formato)
 
         def buscar_placa():
-            """Lista con buscador de todas las placas ESP32 con WiFi del Arduino IDE (se leen de la carpeta, sin internet)."""
-            todas = leer_placas_core()
-            if not todas:
-                messagebox.showinfo("Todas las placas", "Todavía no está instalado el soporte ESP32 en Dependencias_Ofline.\n\n"
-                                    "Se baja solo la primera vez que abrís el programa (la ventana de verificación). "
-                                    "Cuando termine, volvé a abrir esta ventana.", parent=w)
-                return
-            d = tk.Toplevel(w)
-            d.title("🔍 Todas las placas ESP32 con WiFi")
-            d.configure(bg="#f8f9fa")
-            d.transient(w)
-            d.grab_set()
-            tk.Label(d, text="Escribí para buscar (igual que en el Arduino IDE):", bg="#f8f9fa", font=("Segoe UI", 9)).pack(padx=12, pady=(10, 2), anchor="w")
-            vb = tk.StringVar()
-            ent = tk.Entry(d, textvariable=vb, width=60)
-            ent.pack(padx=12, fill="x")
-            fl = tk.Frame(d, bg="#f8f9fa")
-            fl.pack(padx=12, pady=6, fill="both", expand=True)
-            sb = ttk.Scrollbar(fl, orient="vertical")
-            lb = tk.Listbox(fl, height=16, width=64, yscrollcommand=sb.set, exportselection=False)
-            sb.config(command=lb.yview)
-            lb.pack(side="left", fill="both", expand=True)
-            sb.pack(side="left", fill="y")
-            visibles = []
-            lbl_n = tk.Label(d, text="", bg="#f8f9fa", fg="#7f8c8d", font=("Segoe UI", 8))
-            lbl_n.pack()
-
-            def filtrar(*_):
-                q = vb.get().strip().lower()
-                lb.delete(0, "end")
-                visibles.clear()
-                for x in todas:
-                    if not q or q in x["nombre"].lower() or q in x["mcu"] or q in x["id"].lower():
-                        visibles.append(x)
-                        lb.insert("end", f"{x['nombre']}   ·   {PERFILES_CHIP[x['mcu']]['chip']}")
-                lbl_n.config(text=f"{len(visibles)} placas con WiFi (ESP32, S2, S3, C3 y C6)")
-            vb.trace_add("write", filtrar)
-            filtrar()
-
-            def elegir(*_):
-                sel = lb.curselection()
-                if not sel:
-                    return
-                x = visibles[sel[0]]
-                nombre = x["nombre"]
-                if nombre in BOARDS and BOARDS[nombre]["fqbn"] != x["fqbn"]:
-                    nombre = f"{nombre} [{x['id']}]"
-                registrar_placa(nombre, x["fqbn"], x["mcu"])
-                self.cfg.setdefault("placas_extra", {})[nombre] = {"fqbn": x["fqbn"], "mcu": x["mcu"], "formato": BOARDS[nombre]["formato"]}
+            def elegida(nombre):
                 cbplaca.config(values=list(PLACAS.keys()))
-                d.destroy()
                 vplaca.set(nombre)
                 cambiar_placa()
-            lb.bind("<Double-Button-1>", elegir)
-            bfd = tk.Frame(d, bg="#f8f9fa")
-            bfd.pack(pady=(2, 10))
-            tk.Button(bfd, text="✅ Usar esta placa", command=elegir, bg="#27ae60", fg="white", font=("Segoe UI", 9, "bold"), width=18).pack(side="left", padx=4)
-            tk.Button(bfd, text="Cancelar", command=d.destroy, width=10).pack(side="left", padx=4)
-            ent.focus_set()
-        tk.Button(fp, text="🔍 Todas las placas...", command=buscar_placa, font=("Segoe UI", 8)).pack(side="left", padx=4)
+            self.listado_placas(w, elegida, vplaca.get())
+        tk.Button(fp, text="📋 Ver listado de placas", command=buscar_placa, font=("Segoe UI", 8)).pack(side="left", padx=4)
         dibujar()
         tk.Label(notas, text="Nombre: elegí R1, R2... / E1, E2... del combo (los que ya usaste no aparecen) o escribí el tuyo; vacío = automático.  Columna ALTO/BAJO: en ENT es el nivel de ALARMA y en SAL el nivel que ACTIVA el relé (elegí uno por cada salida); Resistencia (solo ENT, se pone sola al revés de la alarma: ALTO→Pull-down, BAJO→Pull-up; podés cambiarla): Pull-up = reposo en ALTO (contacto a GND), Pull-down = reposo en BAJO (contacto a 3,3 V), Ninguna = flotante.",
                  font=("Segoe UI", 8), bg="#f8f9fa", fg="#7f8c8d", wraplength=900, justify="center").pack()
@@ -5877,6 +6044,105 @@ class App:
         w.deiconify()
         w.lift()
         w.focus_set()
+
+    def listado_placas(self, padre, al_elegir, actual=None):
+        """Listado por abecedario de las placas ESP32 con WiFi (las mismas del Arduino IDE, sin internet). Llama a al_elegir(nombre)."""
+        todas = leer_placas_core()
+        BG = "#f8f9fa"
+        d = tk.Toplevel(padre)
+        d.withdraw()
+        d.title("📋 Placas ESP32 con WiFi")
+        d.configure(bg=BG)
+        d.transient(padre)
+        tk.Label(d, text="Elegí tu placa", font=("Segoe UI", 12, "bold"), bg=BG, fg="#2c3e50").pack(padx=12, pady=(10, 2), anchor="w")
+        fb = tk.Frame(d, bg=BG); fb.pack(padx=12, fill="x")
+        tk.Label(fb, text="🔎 Filtrar:", bg=BG, font=("Segoe UI", 9, "bold")).pack(side="left")
+        vb = tk.StringVar()
+        ent = tk.Entry(fb, textvariable=vb, width=34)
+        ent.pack(side="left", padx=6)
+        lbl_n = tk.Label(fb, text="", bg=BG, fg="#7f8c8d", font=("Segoe UI", 8))
+        lbl_n.pack(side="left")
+        bfd = tk.Frame(d, bg=BG); bfd.pack(side="bottom", pady=(2, 12))
+        cuerpo = tk.Frame(d, bg=BG); cuerpo.pack(padx=12, pady=8, fill="both", expand=True)
+        der = tk.Frame(cuerpo, bg="white", highlightthickness=1, highlightbackground="#bdc3c7", width=330)
+        der.pack_propagate(False)
+        l_nom = tk.Label(der, bg="white", fg="#0e3a22", font=("Segoe UI", 12, "bold"), wraplength=300, justify="left")
+        l_nom.pack(anchor="w", padx=12, pady=(12, 4))
+        l_det = tk.Label(der, bg="white", fg="#2c3e50", font=("Segoe UI", 9), wraplength=300, justify="left")
+        l_det.pack(anchor="w", padx=12)
+
+        propias = {n: b for n, b in BOARDS.items() if not b.get("generica")}
+        por_id = {x["id"]: x for x in todas}
+
+        def mostrar(clave):
+            btn.config(state="normal" if clave else "disabled")
+            if not clave:
+                l_nom.config(text="Sin resultados")
+                l_det.config(text="Probá con otra parte del nombre o con el chip (por ejemplo: S3).")
+                return
+            tipo, cual = clave
+            if tipo == "propia":
+                b, nombre = propias[cual], cual
+                dibujo = "Tiene el dibujo de sus pines."
+            else:
+                x = por_id[cual]
+                b, nombre = PERFILES_CHIP[x["mcu"]], x["nombre"]
+                dibujo = ("No hay un dibujo propio de este modelo: se usan los pines típicos del chip. "
+                          "Antes de conectar, fijate que cada pin exista en tu placa.")
+            l_nom.config(text=nombre)
+            l_det.config(text=f"Chip: {b['chip']} · con WiFi\nPines para usar: hasta {len(b['pines'])}\n"
+                              f"Pantalla LCD: SDA = GPIO{b['sda']}, SCL = GPIO{b['scl']}\n\n{dibujo}")
+
+        def elegir():
+            if not lista.elegida:
+                return
+            tipo, cual = lista.elegida
+            nombre = cual
+            if tipo == "core":
+                x = por_id[cual]
+                nombre = x["nombre"]
+                if nombre in BOARDS and BOARDS[nombre]["fqbn"] != x["fqbn"]:
+                    nombre = f"{nombre} [{x['id']}]"
+                if nombre not in BOARDS:
+                    registrar_placa(nombre, x["fqbn"], x["mcu"])
+                    self.cfg.setdefault("placas_extra", {})[nombre] = {"fqbn": x["fqbn"], "mcu": x["mcu"], "formato": BOARDS[nombre]["formato"]}
+            cerrar()
+            al_elegir(nombre)
+
+        def cerrar():
+            d.destroy()
+            try:
+                padre.grab_set()
+            except tk.TclError:
+                pass
+
+        lista = ListaAZ(cuerpo, mostrar, elegir, ancho=56, alto=20)
+        lista.pack(side="left", fill="both", expand=True)
+        der.pack(side="left", fill="y", padx=(10, 0))
+        btn = tk.Button(bfd, text="✅ Usar esta placa", command=elegir, bg="#27ae60", fg="white", font=("Segoe UI", 9, "bold"), width=18)
+        btn.pack(side="left", padx=4)
+        tk.Button(bfd, text="Cancelar", command=cerrar, width=10).pack(side="left", padx=4)
+        d.protocol("WM_DELETE_WINDOW", cerrar)
+
+        def filtrar(*_):
+            q = vb.get().lower().split()
+            va = lambda *campos: all(p in " ".join(campos).lower() for p in q)
+            con = [(("propia", n), n) for n, b in propias.items() if va(n, b["chip"])]
+            resto = [(("core", x["id"]), f"{x['nombre']}  ·  {PERFILES_CHIP[x['mcu']]['chip']}") for x in todas
+                     if va(x["nombre"], x["id"], PERFILES_CHIP[x["mcu"]]["chip"], x["mcu"])]
+            lista.cargar([("★ CON DIBUJO DE LOS PINES", con)] + por_letra(resto), conservar=False)
+            lbl_n.config(text=f"{len(con) + len(resto)} placas" if todas else
+                         "El listado completo aparece cuando termine de instalarse el soporte ESP32.")
+        vb.trace_add("write", filtrar)
+        filtrar()
+        x_act = BOARDS.get(actual, {})
+        for i, f in enumerate(lista.filas):            # arranca parada en la placa que ya estaba elegida
+            if f and (f == ("propia", actual) or (x_act.get("generica") and f[0] == "core" and por_id[f[1]]["fqbn"] == x_act["fqbn"])):
+                lista.marcar(i)
+                break
+        self._centrar_sobre(d, padre)
+        d.grab_set()
+        ent.focus_set()
 
     # ---------- Sensores, reglas, librerias y codigo propio ----------
     def _tras_cambio_config(self, aviso=None):
@@ -6372,124 +6638,231 @@ class App:
         self._centrar_sobre(w, padre)
 
     def abrir_librerias(self):
-        """Buscar, instalar y quitar librerías de Arduino (se guardan en Dependencias_Ofline)."""
+        """Listado de librerías de Arduino: instaladas, recomendadas y todas por abecedario, con la versión a elección."""
+        BG = "#f8f9fa"
         w = tk.Toplevel(self.v)
         w.withdraw()
         w.title("📚 Librerías de Arduino")
-        w.configure(bg="#f8f9fa")
+        w.configure(bg=BG)
         w.transient(self.v)
-        tk.Label(w, text="Librerías de Arduino", font=("Segoe UI", 12, "bold"), bg="#f8f9fa", fg="#2c3e50").pack(pady=(10, 0))
-        tk.Label(w, text=("Si comprás un módulo nuevo, buscá acá su librería (el nombre figura en la hoja del módulo o en su ejemplo) e instalala. "
-                          "Se guarda en Dependencias_Ofline. Para usarla en el sketch: «🧩 Código propio»."),
-                 font=("Segoe UI", 8), bg="#f8f9fa", fg="#7f8c8d", wraplength=600, justify="left").pack(padx=12)
-        tk.Label(w, text="📁 Se guardan en: " + os.path.dirname(carpeta_libs()), font=("Segoe UI", 8), bg="#f8f9fa", fg="#27ae60",
-                 wraplength=600, justify="left").pack(padx=12, anchor="w")
+        tk.Label(w, text="Librerías de Arduino", font=("Segoe UI", 12, "bold"), bg=BG, fg="#2c3e50").pack(padx=12, pady=(10, 0), anchor="w")
+        tk.Label(w, text="Si compraste un módulo nuevo, buscá su librería, instalala y usala en «🧩 Código propio».",
+                 font=("Segoe UI", 9), bg=BG, fg="#7f8c8d").pack(padx=12, anchor="w")
+        fb = tk.Frame(w, bg=BG); fb.pack(padx=12, pady=(6, 2), fill="x")
+        tk.Label(fb, text="🔎 Filtrar:", bg=BG, font=("Segoe UI", 9, "bold")).pack(side="left")
         v_q = tk.StringVar()
-        fb = tk.Frame(w, bg="#f8f9fa"); fb.pack(padx=12, pady=6, fill="x")
-        e = tk.Entry(fb, textvariable=v_q, width=40)
-        e.pack(side="left")
-        lbl = tk.Label(w, text="", bg="#f8f9fa", fg="#2c3e50", font=("Segoe UI", 9), wraplength=600, justify="left")
-        cuerpo = tk.Frame(w, bg="#f8f9fa"); cuerpo.pack(padx=12, pady=4, fill="x")
-        izq = tk.Frame(cuerpo, bg="#f8f9fa"); izq.pack(side="left", padx=(0, 10))
-        der = tk.Frame(cuerpo, bg="#f8f9fa"); der.pack(side="left")
-        tk.Label(izq, text="Resultados de la búsqueda", bg="#f8f9fa", font=("Segoe UI", 9, "bold")).pack(anchor="w")
-        lb_res = tk.Listbox(izq, width=46, height=12, exportselection=False)
-        lb_res.pack()
-        tk.Label(der, text="Instaladas", bg="#f8f9fa", font=("Segoe UI", 9, "bold")).pack(anchor="w")
-        lb_ins = tk.Listbox(der, width=40, height=12, exportselection=False)
-        lb_ins.pack()
-        estado = {"res": [], "ins": []}
+        e = tk.Entry(fb, textvariable=v_q, width=32)
+        e.pack(side="left", padx=6)
+        v_todas = tk.BooleanVar(value=False)
+        tk.Checkbutton(fb, text="Mostrar también las que no dicen servir para ESP32", variable=v_todas, bg=BG, activebackground=BG,
+                       font=("Segoe UI", 8), command=lambda: listar()).pack(side="left", padx=4)
+        bf = tk.Frame(w, bg=BG); bf.pack(side="bottom", padx=12, pady=(4, 12), fill="x")
+        lbl = tk.Label(w, text="", bg=BG, fg="#2c3e50", font=("Segoe UI", 9), wraplength=760, justify="left")
+        lbl.pack(side="bottom", padx=12, anchor="w")
+        cuerpo = tk.Frame(w, bg=BG); cuerpo.pack(padx=12, pady=4, fill="both", expand=True)
+
+        # panel de la derecha: la librería elegida
+        der = tk.Frame(cuerpo, bg="white", highlightthickness=1, highlightbackground="#bdc3c7", width=390)
+        der.pack_propagate(False)
+        acc = tk.Frame(der, bg="white"); acc.pack(side="bottom", fill="x", padx=12, pady=(4, 12))
+        l_nom = tk.Label(der, bg="white", fg="#0e3a22", font=("Segoe UI", 12, "bold"), wraplength=360, justify="left")
+        l_nom.pack(anchor="w", padx=12, pady=(12, 0))
+        l_aut = tk.Label(der, bg="white", fg="#7f8c8d", font=("Segoe UI", 8), wraplength=360, justify="left")
+        l_aut.pack(anchor="w", padx=12)
+        l_des = tk.Label(der, bg="white", fg="#2c3e50", font=("Segoe UI", 9), wraplength=360, justify="left")
+        l_des.pack(anchor="w", padx=12, pady=(8, 0))
+        l_est = tk.Label(acc, bg="white", fg="#27ae60", font=("Segoe UI", 9, "bold"), wraplength=360, justify="left")
+        l_est.pack(anchor="w", pady=(0, 6))
+        fv = tk.Frame(acc, bg="white"); fv.pack(fill="x")
+        tk.Label(fv, text="Versión:", bg="white", font=("Segoe UI", 9, "bold")).pack(side="left")
+        v_ver = tk.StringVar()
+        cb_v = ttk.Combobox(fv, textvariable=v_ver, state="readonly", width=16)
+        cb_v.pack(side="left", padx=6)
+        b_ins = tk.Button(fv, font=("Segoe UI", 9, "bold"), width=20, command=lambda: instalar())
+        b_ins.pack(side="left")
+        fa = tk.Frame(acc, bg="white"); fa.pack(fill="x", pady=(8, 0))
+        b_usar = tk.Button(fa, text="📥 Usar en esta placa", command=lambda: cargar_en_placa())
+        b_usar.pack(side="left")
+        b_qui = tk.Button(fa, text="🗑 Quitar", command=lambda: quitar())
+        b_qui.pack(side="left", padx=6)
+        b_web = tk.Button(fa, text="🌐 Su página", command=lambda: abrir_web())
+        b_web.pack(side="left")
+
+        est = {"cat": {}, "ins": {}, "prot": {}, "trabajando": False, "espera": None}
 
         def msg(t, color="#2c3e50"):
             self.ui(lambda: lbl.config(text=t, fg=color))
 
-        def cli_o_aviso():
+        def nueva_de(n):
+            """Versión más nueva que la instalada, o ''."""
+            c = est["cat"].get(n)
+            u = ultima_version(c["versiones"]) if c else ""
+            return u if u and n in est["ins"] and clave_version(u) > clave_version(est["ins"][n]) else ""
+
+        def fila(n):
+            if n not in est["ins"]:
+                return n
+            t = f"{n}  {est['ins'][n]}"
+            return t + ("  🔒" if n in est["prot"] else f"  ⬆ {nueva_de(n)}" if nueva_de(n) else "")
+
+        def listar(conservar=True):
+            est["espera"] = None
+            q = v_q.get().lower().split()
+            cat, ins = est["cat"], est["ins"]
+
+            def va(n):
+                c = cat.get(n) or {}
+                donde = " ".join((n, c.get("frase", ""), RECOMENDADAS.get(n, ""))).lower()
+                return all(p in donde for p in q)
+            inst = [(("ins", n), fila(n)) for n in sorted(ins, key=str.lower) if va(n)]
+            rec = [(("rec", n), n + ("  ✅" if n in ins else "")) for n in sorted(RECOMENDADAS, key=str.lower) if n in cat and va(n)]
+            hallan = [n for n in cat if va(n)]
+            ven = [n for n in hallan if v_todas.get() or cat[n]["esp32"] or n in ins]
+            lista.cargar([("INSTALADAS", inst), ("★ RECOMENDADAS PARA LUMIO", rec)]
+                         + por_letra([(("az", n), n + ("  ✅" if n in ins else "")) for n in ven]), conservar=conservar)
+            if not cat or est["trabajando"]:
+                return
+            t = f"{len(ven)} librerías" + (" encontradas" if q else "")
+            ocultas = len(hallan) - len(ven)
+            if q and ocultas:
+                t += f" (y {ocultas} que no dicen servir para ESP32)"
+            try:
+                t += time.strftime(" · catálogo del %d/%m/%Y", time.localtime(os.path.getmtime(ruta_catalogo())))
+            except OSError:
+                pass
+            n_act = sum(1 for n in ins if n not in est["prot"] and nueva_de(n))
+            if n_act:
+                t += f" · {n_act} con versión nueva"
+            lbl.config(text=t, fg="#7f8c8d")
+
+        def mostrar(clave):
+            n = clave[1] if clave else None
+            c = est["cat"].get(n) or {}
+            inst = est["ins"].get(n)
+            if not n:
+                l_nom.config(text="Sin resultados" if est["cat"] else "Cargando el listado...")
+                l_aut.config(text="")
+                l_des.config(text="Probá con el nombre del módulo (por ejemplo: BME280) o con una palabra en inglés." if est["cat"] else "")
+            else:
+                l_nom.config(text=n)
+                l_aut.config(text=" · ".join(x for x in (c.get("autor", "")[:90], RUBROS.get(c.get("rubro"), c.get("rubro"))) if x))
+                frase = c.get("frase", "")
+                det = c.get("detalle", "")
+                if det and not det.startswith(frase):
+                    det = f"{frase}\n{det}"
+                det = re.sub(r"<[^>]+>", " ", det or frase)
+                det = det[:330].rsplit(" ", 1)[0] + "…" if len(det) > 330 else det
+                partes = [RECOMENDADAS.get(n), ("Lo que dice su autor: " + det) if det else "",
+                          ("Instala también: " + ", ".join(c["deps"][:6]) + ("…" if len(c["deps"]) > 6 else "")) if c.get("deps") else "",
+                          "⚠ Su autor no indica que sirva para ESP32." if c and not c["esp32"] and n not in est["prot"] else ""]
+                l_des.config(text="\n\n".join(p for p in partes if p) or "Instalada desde un ZIP: no está en el catálogo de Arduino.")
+            vers = c.get("versiones") or []
+            prot = est["prot"].get(n)
+            if inst and prot:
+                l_est.config(text=f"🔒 Instalada la {inst}. Protegida: {prot}.", fg="#2980b9")
+            elif inst:
+                l_est.config(text=f"✅ Instalada la {inst}." + (f" Hay una más nueva: {nueva_de(n)}." if nueva_de(n) else ""), fg="#27ae60")
+            else:
+                l_est.config(text="No está instalada." if n else "", fg="#7f8c8d")
+            cb_v.config(values=vers, state="disabled" if (inst and prot) or not vers else "readonly")
+            v_ver.set(inst if inst and prot else ultima_version(vers))
+            b_usar.config(state="normal" if inst else "disabled")
+            b_qui.config(state="normal" if inst and not prot else "disabled")
+            b_web.config(state="normal" if re.match(r"https?://", c.get("web", "")) else "disabled")
+            boton_version()
+
+        def elegida():
+            return lista.elegida[1] if lista.elegida else None
+
+        def boton_version(*_):
+            n, v = elegida(), v_ver.get()
+            inst = est["ins"].get(n)
+            t, activo, color = "⬇ Instalar", bool(n and v), "#27ae60"
+            if inst and v:
+                a, b = clave_version(v), clave_version(inst)
+                if n in est["prot"] or a == b:
+                    t, activo = "✅ Ya instalada", False
+                elif a > b:
+                    t, color = f"⬆ Actualizar a {v}", "#e67e22"
+                else:
+                    t, color = f"⬇ Volver a la {v}", "#7f8c8d"
+            activo = activo and not est["trabajando"]
+            b_ins.config(text=t, state="normal" if activo else "disabled", bg=color if activo else "#ecf0f1", fg="white")
+        cb_v.bind("<<ComboboxSelected>>", boton_version)
+
+        def refrescar():
+            est["ins"] = librerias_instaladas()
+            est["prot"] = librerias_protegidas(self.cfg)
+            listar()
+
+        def en_hilo(tarea):
+            """Una tarea de arduino-cli por vez, y nunca mientras se está grabando o compilando."""
+            if est["trabajando"]:
+                return
+            if self.ocupado:
+                msg("⏳ El programa está grabando o actualizando una placa: esperá a que termine.", "#c0392b")
+                return
             c = buscar_cli()
             if not c:
-                msg("⚠ Todavía no hay arduino-cli: cerrá y abrí el programa (se descarga solo) o usá «Preparar ESP32».", "#c0392b")
-            return c
-
-        def cargar_instaladas():
-            def tarea():
-                c = cli_o_aviso()
-                if not c:
-                    return
-                _, txt = self.ejecutar(f'"{c}" lib list --format json', mostrar=False, timeout=90)
-                lista = []
-                try:
-                    dd = json.loads(txt[txt.index("{"):] if "{" in txt else txt)
-                    items = dd.get("installed_libraries", dd) if isinstance(dd, dict) else dd
-                    for it in items or []:
-                        lib = it.get("library", it) if isinstance(it, dict) else {}
-                        if lib.get("name"):
-                            lista.append((lib["name"], lib.get("version", "")))
-                except Exception:
-                    pass
-                lista.sort(key=lambda x: x[0].lower())
-                estado["ins"] = lista
-
-                def f():
-                    lb_ins.delete(0, "end")
-                    for n, v in lista:
-                        lb_ins.insert("end", f"{n}  {v}")
-                self.ui(f)
-            threading.Thread(target=tarea, daemon=True).start()
-
-        def buscar():
-            q = v_q.get().strip()
-            if not q:
+                msg("⚠ Todavía no está arduino-cli: cerrá y abrí el programa, que lo descarga solo.", "#c0392b")
                 return
-            msg("🔎 Buscando...")
+            est["trabajando"] = True
+            boton_version()
 
-            def tarea():
-                c = cli_o_aviso()
-                if not c:
-                    return
-                cod, txt = self.ejecutar(f'"{c}" lib search "{q}" --format json', mostrar=False, timeout=120)
-                lista = []
+            def correr():
                 try:
-                    dd = json.loads(txt[txt.index("{"):])
-                    for it in dd.get("libraries", []):
-                        lat = it.get("latest") or {}
-                        lista.append((it.get("name", ""), lat.get("sentence", "")))
-                except Exception:
-                    pass
-                lista = [x for x in lista if x[0]][:60]
-                estado["res"] = lista
+                    fin = tarea(c)
+                except Exception as ex:
+                    fin = (f"❌ Algo falló: {ex}", "#c0392b")
 
-                def f():
-                    lb_res.delete(0, "end")
-                    for n, s_ in lista:
-                        lb_res.insert("end", n)
-                    lbl.config(text=(f"{len(lista)} resultado(s). Elegí uno y tocá «Instalar»." if lista else
-                                     "No encontré nada (¿hay internet? probá con otra palabra, en inglés suele funcionar mejor)."),
-                               fg="#2c3e50" if lista else "#c0392b")
-                self.ui(f)
-            threading.Thread(target=tarea, daemon=True).start()
+                def cierre():
+                    est["trabajando"] = False
+                    if w.winfo_exists():
+                        refrescar()
+                        lbl.config(text=fin[0], fg=fin[1])
+                self.ui(cierre)
+            threading.Thread(target=correr, daemon=True).start()
 
-        def instalar(nombre=None):
-            if nombre is None:
-                sel = lb_res.curselection()
-                nombre = estado["res"][sel[0]][0] if sel else v_q.get().strip()
-            if not nombre:
+        def ultima_linea(txt):
+            return txt.strip().splitlines()[-1] if txt.strip() else "sin detalle"
+
+        def instalar():
+            n, v = elegida(), v_ver.get()
+            if not n or not v or str(b_ins.cget("state")) == "disabled":
                 return
-            msg(f"⬇ Instalando «{nombre}»...")
+            if not re.fullmatch(r"[\w .\-+]+", n) or not re.fullmatch(r"[\w.\-+]+", v):
+                msg("❌ El nombre de esa librería tiene caracteres raros: instalala desde el ZIP.", "#c0392b")
+                return
+            msg(f"⬇ Instalando «{n}» {v}...")
+            prot, antes = dict(est["prot"]), librerias_instaladas()
 
-            def tarea():
-                c = cli_o_aviso()
-                if not c:
-                    return
-                cod, txt = self.ejecutar(f'"{c}" lib install "{nombre}"', mostrar=False, timeout=300)
-                if cod == 0:
+            def tarea(c):
+                cod, txt = self.ejecutar(f'"{c}" lib install "{n}@{v}"', mostrar=False, timeout=300)
+                # si de paso cambió una que LUMIO necesita (la pide la nueva), vuelve a la versión que ya andaba
+                cambio = lambda p: clave_version(librerias_instaladas().get(p, "")) != clave_version(antes[p])     # 2.8 = 2.8.0
+                mal = []
+                for p in prot:
+                    if p in antes and p != n and cambio(p):
+                        self.ejecutar(f'"{c}" lib install --no-deps "{p}@{antes[p]}"', mostrar=False, timeout=180)
+                        if cambio(p):
+                            mal.append(p)
+                if mal:
+                    return (f"⚠ Al instalar «{n}» cambió la versión de {', '.join(mal)}, que LUMIO necesita, y no pude volverla atrás.", "#c0392b")
+                if cod != 0:
+                    return ("❌ No se pudo instalar: " + ultima_linea(txt), "#c0392b")
+
+                def anotar():
                     extra = self.cfg.setdefault("librerias_extra", [])
-                    if nombre not in extra and nombre not in libs_necesarias({"sensores": self.cfg.get("sensores")}):
-                        extra.append(nombre)
-                    self.ui(lambda: guardar_config(self.cfg))
-                    msg(f"✅ «{nombre}» instalada.", "#27ae60")
-                    cargar_instaladas()
-                else:
-                    msg("❌ No se pudo instalar: " + (txt.strip().splitlines()[-1] if txt.strip() else "sin detalle"), "#c0392b")
-            threading.Thread(target=tarea, daemon=True).start()
+                    if n not in extra and n not in libs_necesarias({"sensores": self.cfg.get("sensores")}):
+                        extra.append(n)
+                    self.cfg.setdefault("librerias_ver", {})[n] = v
+                    guardar_config(self.cfg)
+                    self.refrescar_botones()
+                self.ui(anotar)
+                junto = sorted(set(librerias_instaladas()) - set(antes) - {n})
+                return (f"✅ «{n}» {v} instalada" + (f", junto con {', '.join(junto)}" if junto else "")
+                        + ". Para usarla, tocá «📥 Usar en esta placa».", "#27ae60")
+            en_hilo(tarea)
 
         def instalar_zip():
             ruta = filedialog.askopenfilename(parent=w, title="Librería en ZIP", filetypes=[("Librería ZIP", "*.zip")])
@@ -6497,95 +6870,139 @@ class App:
                 return
             msg("⬇ Instalando desde el ZIP...")
 
-            def tarea():
-                c = cli_o_aviso()
-                if not c:
-                    return
+            def tarea(c):
                 os.environ["ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL"] = "true"
                 try:
                     antes = set(os.listdir(carpeta_libs()))
                 except OSError:
                     antes = set()
                 cod, txt = self.ejecutar(f'"{c}" lib install --zip-path "{ruta}"', mostrar=False, timeout=300)
-                if cod == 0:
-                    try:
-                        nuevas = sorted(set(os.listdir(carpeta_libs())) - antes)
-                        os.makedirs(DEPS_ZIPS, exist_ok=True)
-                        copia = os.path.basename(ruta)
-                        shutil.copy2(ruta, os.path.join(DEPS_ZIPS, copia))      # queda guardado el ZIP en Dependencias_Ofline
-                        reg = [z for z in (self.cfg.get("librerias_zip") or []) if z.get("zip") != copia]
-                        reg.append({"zip": copia, "nombre": (nuevas[0] if nuevas else os.path.splitext(copia)[0]).replace("_", " ")})
-                        self.cfg["librerias_zip"] = reg
-                        self.ui(lambda: guardar_config(self.cfg))
-                    except OSError:
-                        pass
-                    msg("✅ Librería instalada desde el ZIP y guardada en Dependencias_Ofline.", "#27ae60")
-                    cargar_instaladas()
-                else:
-                    msg("❌ No se pudo instalar el ZIP: " + (txt.strip().splitlines()[-1] if txt.strip() else "sin detalle"), "#c0392b")
-            threading.Thread(target=tarea, daemon=True).start()
+                if cod != 0:
+                    return ("❌ No se pudo instalar el ZIP: " + ultima_linea(txt), "#c0392b")
+                try:
+                    nuevas = sorted(set(os.listdir(carpeta_libs())) - antes)
+                    os.makedirs(DEPS_ZIPS, exist_ok=True)
+                    copia = os.path.basename(ruta)
+                    shutil.copy2(ruta, os.path.join(DEPS_ZIPS, copia))      # queda guardado el ZIP en Dependencias_Ofline
+                    reg = [z for z in (self.cfg.get("librerias_zip") or []) if z.get("zip") != copia]
+                    reg.append({"zip": copia, "nombre": (nuevas[0] if nuevas else os.path.splitext(copia)[0]).replace("_", " ")})
+                    self.cfg["librerias_zip"] = reg
+                    self.ui(lambda: guardar_config(self.cfg))
+                except OSError:
+                    pass
+                return ("✅ Librería instalada desde el ZIP y guardada en Dependencias_Ofline.", "#27ae60")
+            en_hilo(tarea)
 
         def quitar():
-            sel = lb_ins.curselection()
-            if not sel:
+            n = elegida()
+            if not n or n not in est["ins"] or n in est["prot"]:
                 return
-            nombre = estado["ins"][sel[0]][0]
-            if nombre in libs_necesarias({"sensores": self.cfg.get("sensores")}):
-                messagebox.showinfo("Librerías", f"«{nombre}» la necesita el programa o uno de tus sensores: no se puede quitar.", parent=w)
+            if not messagebox.askyesno("Quitar librería", f"¿Quitar «{n}»?", parent=w):
                 return
-            if not messagebox.askyesno("Quitar librería", f"¿Quitar «{nombre}»?", parent=w):
-                return
-            msg(f"🗑 Quitando «{nombre}»...")
+            msg(f"🗑 Quitando «{n}»...")
 
-            def tarea():
-                c = cli_o_aviso()
-                if not c:
-                    return
-                cod, _ = self.ejecutar(f'"{c}" lib uninstall "{nombre}"', mostrar=False, timeout=120)
-                if cod == 0:
-                    ex = self.cfg.get("librerias_extra") or []
-                    if nombre in ex:
-                        ex.remove(nombre)
-                        self.ui(lambda: guardar_config(self.cfg))
-                    msg(f"✅ «{nombre}» quitada.", "#27ae60")
-                    cargar_instaladas()
-                else:
-                    msg("❌ No se pudo quitar.", "#c0392b")
-            threading.Thread(target=tarea, daemon=True).start()
+            def tarea(c):
+                cod, txt = self.ejecutar(f'"{c}" lib uninstall "{n}"', mostrar=False, timeout=120)
+                if cod != 0:
+                    return ("❌ No se pudo quitar: " + ultima_linea(txt), "#c0392b")
 
-        tk.Button(fb, text="🔎 Buscar", command=buscar, width=10).pack(side="left", padx=4)
-        tk.Button(fb, text="⬇ Instalar", command=instalar, bg="#27ae60", fg="white", font=("Segoe UI", 9, "bold"), width=11).pack(side="left", padx=2)
-        e.bind("<Return>", lambda _e: buscar())
-        lb_res.bind("<Double-1>", lambda _e: instalar())
-        lbl.pack(padx=12, anchor="w")
-        bf = tk.Frame(w, bg="#f8f9fa"); bf.pack(pady=(4, 12))
+                def anotar():
+                    if n in (self.cfg.get("librerias_extra") or []):
+                        self.cfg["librerias_extra"].remove(n)
+                    (self.cfg.get("librerias_ver") or {}).pop(n, None)
+                    guardar_config(self.cfg)
+                    self.refrescar_botones()
+                self.ui(anotar)
+                return (f"✅ «{n}» quitada.", "#27ae60")
+            en_hilo(tarea)
+
         def cargar_en_placa():
-            sel = lb_ins.curselection()
-            if not sel:
-                msg("Elegí una librería de la lista «Instaladas».", "#c0392b")
+            n = elegida()
+            if not n or n not in est["ins"]:
                 return
-            nombre = estado["ins"][sel[0]][0]
-            heads = cabeceras_libreria(nombre)
+            heads = cabeceras_libreria(n)
             if not heads:
-                msg(f"No encontré el archivo .h de «{nombre}»: agregalo a mano en «Código propio».", "#c0392b")
+                msg(f"No encontré el archivo .h de «{n}»: agregalo a mano en «Código propio».", "#c0392b")
                 return
             ex = dict(self.cfg.get("codigo_extra") or {})
             lineas = [l for l in (ex.get("includes") or "").splitlines() if l.strip()]
             nuevas = [f"#include <{h}>" for h in heads if f"#include <{h}>" not in lineas]
             ex["includes"] = "\n".join(lineas + nuevas)
             self.cfg["codigo_extra"] = {k: v for k, v in ex.items() if v}
-            self._tras_cambio_config(f"📥 Librería {nombre} cargada en {self._nombre_ap()}: " + (", ".join(nuevas) if nuevas else "ya estaba incluida")
-                                     + ". Para usarla, escribí su código en «Código propio» y grabá la placa.")
-            msg(f"✅ «{nombre}» cargada en {self._nombre_ap()} ({', '.join(heads)}). Se abre «Código propio» para que sigas.", "#27ae60")
+            self._tras_cambio_config(f"📥 Librería {n} cargada en {self._nombre_ap()}: " + (", ".join(nuevas) if nuevas else "ya estaba incluida")
+                                     + ". Para usarla, escribí su código en «Código propio» y actualizá la placa.")
+            msg(f"✅ «{n}» cargada en {self._nombre_ap()} ({', '.join(heads)}). Seguí en «Código propio».", "#27ae60")
             self.abrir_codigo(w)
-        tk.Button(bf, text="📥 Cargar en esta placa", command=cargar_en_placa, bg="#2980b9", fg="white",
-                  font=("Segoe UI", 9, "bold"), width=22).pack(side="left", padx=4)
-        tk.Button(bf, text="🗑 Quitar la elegida", command=quitar, width=18).pack(side="left", padx=4)
-        tk.Button(bf, text="📦 Instalar desde ZIP...", command=instalar_zip, width=20).pack(side="left", padx=4)
-        tk.Button(bf, text="🧩 Código propio...", command=lambda: self.abrir_codigo(w), width=18).pack(side="left", padx=4)
-        tk.Button(bf, text="Cerrar", command=w.destroy, width=10).pack(side="left", padx=4)
+
+        def abrir_web():
+            web = (est["cat"].get(elegida()) or {}).get("web", "")
+            if re.match(r"https?://", web):
+                webbrowser.open(web)
+
+        def cargar_catalogo(bajar=False):
+            """Lee el catálogo guardado y, si falta o tiene más de una semana, baja el nuevo sin frenar la ventana."""
+            def leer():
+                try:
+                    cat = leer_catalogo()
+                except (OSError, ValueError, IndexError):
+                    return False
+
+                def poner():
+                    if w.winfo_exists():
+                        primera = not est["cat"]
+                        est["cat"] = cat
+                        listar(conservar=not primera)
+                self.ui(poner)
+                return True
+
+            def tarea():
+                hay = leer()
+                try:
+                    viejo = time.time() - os.path.getmtime(ruta_catalogo()) > 7 * 86400
+                except OSError:
+                    viejo = True
+                if not (bajar or viejo or not hay):
+                    return
+                c = buscar_cli()
+                if not c or self.ocupado:
+                    if not hay:
+                        msg("⚠ Todavía no hay catálogo de librerías: cerrá y abrí el programa para que termine de instalarse.", "#c0392b")
+                    return
+                msg("🔄 Buscando versiones nuevas en el catálogo de Arduino...")
+                cod, _ = self.ejecutar(f'"{c}" lib update-index', mostrar=False, timeout=300)
+                if cod == 0:
+                    try:
+                        os.utime(ruta_catalogo())          # la fecha que se muestra es la de esta consulta
+                    except OSError:
+                        pass
+                if cod == 0 and leer():
+                    if bajar:
+                        msg("✅ Catálogo al día.", "#27ae60")
+                elif hay:
+                    msg("⚠ No pude buscar versiones nuevas (¿hay internet?). Se muestra el catálogo guardado.", "#c0392b")
+                else:
+                    msg("❌ No pude bajar el catálogo de librerías: revisá internet y volvé a abrir esta ventana.", "#c0392b")
+            threading.Thread(target=tarea, daemon=True).start()
+
+        lista = ListaAZ(cuerpo, mostrar, ancho=48, alto=20)
+        lista.pack(side="left", fill="both", expand=True)
+        der.pack(side="left", fill="y", padx=(10, 0))
+
+        def al_escribir(*_):
+            if est["espera"]:
+                w.after_cancel(est["espera"])
+            est["espera"] = w.after(200, lambda: listar(conservar=False))
+        v_q.trace_add("write", al_escribir)
+        tk.Button(bf, text="🧩 Código propio...", command=lambda: self.abrir_codigo(w)).pack(side="left")
+        tk.Button(bf, text="📦 Instalar desde ZIP...", command=instalar_zip).pack(side="left", padx=6)
+        tk.Button(bf, text="🔄 Buscar versiones nuevas", command=lambda: cargar_catalogo(True)).pack(side="left")
+        tk.Button(bf, text="Cerrar", command=w.destroy, width=10).pack(side="right")
+        refrescar()
+        lbl.config(text="⏳ Cargando el listado...", fg="#7f8c8d")
         self._centrar_sobre(w, self.v)
-        cargar_instaladas()
+        e.focus_set()
+        cargar_catalogo()
+
 
     def aplicar_gs(self, carpeta):
         """Pone contraseña y nombres de salidas/entradas en Codigo.gs (y Codigo_gs.txt si existe)."""
@@ -6736,7 +7153,9 @@ class App:
                 self.escribir(f"✅ La librería {lib} ya estaba instalada.")
                 continue
             self.set_estado(f"⚙️ Instalando librería {lib} (si se queda aquí, cerrá el Arduino IDE y reintentá)...")
-            cod, txt = self.ejecutar(f'"{cli}" lib install "{lib}"', timeout=180)
+            ver_ = (self.cfg.get("librerias_ver") or {}).get(lib)          # la versión que elegiste en «📚 Librerías»
+            pedido = f"{lib}@{ver_}" if ver_ else lib
+            cod, txt = self.ejecutar(f'"{cli}" lib install "{pedido}"', timeout=180)
             ya = ("ya existe" in txt.lower()) or ("already exists" in txt.lower())
             if ya:
                 self.escribir(f"✅ La librería {lib} ya estaba instalada.")
@@ -7140,6 +7559,13 @@ class App:
             if not igual:
                 v_base.set(CERO)
         cb_t.bind("<<ComboboxSelected>>", al_tipo)
+
+        def tipo_del_listado(nombre):
+            cb_t.config(values=list(PLACAS.keys()))
+            v_tipo.set(nombre)
+            al_tipo()
+        tk.Button(w, text="📋 Ver listado", command=lambda: self.listado_placas(w, tipo_del_listado, v_tipo.get())
+                  ).grid(row=2, column=3, padx=(0, 14), pady=3)
         fb = tk.Frame(w, bg=BG); fb.grid(row=6, column=0, columnspan=3, pady=(10, 14))
 
         def crear(despues):
