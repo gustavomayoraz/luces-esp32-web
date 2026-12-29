@@ -52,7 +52,7 @@ Sirven los ESP32 comunes de 30 y 38 pines y el ESP32-S2 Mini, sueltos o montados
   - sube y publica el script en Google con clasp;
   - compila y graba el ESP32 por USB (la primera vez; después, por la nube).
 - **Luz crepuscular**: cada salida puede prenderse y apagarse sola por horario y/o sensor de luz (solapa «Crepuscular» de la página). La hora la lleva el propio ESP32 por internet (NTP) y toma la zona horaria del lugar donde está instalado.
-- **Actualizar el ESP32 desde cualquier parte**: el botón **☁️ Publicar firmware** compila y sube el programa a tu Google Drive; desde la página se toca **⬆️ Actualizar placa** y el ESP32 se instala la versión nueva solo. La primera vez que una placa recibe este sketch hay que grabarla por cable USB; después ya se actualiza por la nube. La primera vez hay que dar permiso a Drive (función `autorizarDrive` en el editor de Apps Script).
+- **Actualizar el ESP32 desde cualquier parte**: el botón **☁️ Actualizar** se fija qué cambió (la página, el programa de la placa o las dos cosas) y manda solo eso; el ESP32 se instala la versión nueva solo. La primera vez que una placa recibe este sketch hay que grabarla por cable USB; después ya se actualiza por la nube. La primera vez hay que dar permiso a Drive (función `autorizarDrive` en el editor de Apps Script).
 - **⚡ Tiempo real (rayito)**: la placa y la página se hablan por MQTT (servidores públicos EMQX y HiveMQ, con cambio automático si uno está bloqueado en tu red). Los botones responden al instante y la página muestra qué servidor se está usando. Está siempre activado.
 - **🎤 Preguntas y órdenes por voz**: el botón del micrófono de la página contesta por escrito y hablando («¿cómo está todo?», «¿está prendida R1?») y acciona salidas. Se pueden pedir varias cosas juntas («apagá R1 y prendé R3 y decime la presión»); escucha una vez por toque. No usa inteligencia artificial. Google no permite el micrófono dentro de la página, por eso escucha en otra ventana (en el celular, con la misma vista de la página) que se cierra sola; el reconocimiento lo hace el navegador (Chrome) y necesita internet.
 - Sensores (LDR, presión, PIR, DS18B20, DHT22/11, analógico genérico) y reglas automáticas.
@@ -63,7 +63,7 @@ Sirven los ESP32 comunes de 30 y 38 pines y el ESP32-S2 Mini, sueltos o montados
 ## Cómo usarlo
 1. Instalá Python 3 con Tkinter (Windows).
 2. Ejecutá `Subir_a_Apps_Script.pyw`.
-3. Seguí los pasos ① a ⑤ de la ventana (o **⚡ HACER TODO**).
+3. En **⚙️ Google y proyecto** instalá lo que falta, conectá tu cuenta y creá tu script. Después, en **🏠 Inicio**, tocá **➕ Agregar placa nueva** con el ESP32 conectado por USB.
 
 ## Instalador (.exe)
 El `.exe` no está en el código: se publica en [Releases](https://github.com/gustavomayoraz/luces-esp32-web/releases).

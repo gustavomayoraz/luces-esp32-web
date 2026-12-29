@@ -1395,14 +1395,14 @@ class Ayuda:
 AYUDAS = {
     "☁️ Buscar": "Pregunta a Google qué placas hay y si están en línea. Llena la lista «Placa».",
     "🗑 Quitar": "Borra la placa elegida de la nube (lista, firmware, configuración y perfil de Drive) y de esta PC. Si la placa sigue encendida, vuelve a aparecer sola: apagala antes.",
-    "☁️ Actualizar TODO por la nube": "Manda a la placa elegida la página nueva y su programa nuevo, sin cable. "
-                                      "La placa se actualiza sola en 1 a 3 minutos.",
-    "🌐 Solo la página": "Sube solo la página del celular a Google. No toca la placa.",
-    "📦 Solo el programa de la placa": "Compila el programa de la placa y lo deja en la nube. La placa lo baja sola. "
-                                       "No toca la página.",
-    "⚡ Grabar placa NUEVA (primera vez)": "Para una placa nueva o que todavía no se actualiza por la nube: crea la página "
-                                          "y graba la placa por el cable USB.",
-    "↺ Reactivar": "Vuelve a habilitar los pasos que ya figuran como hechos, por si querés repetirlos.",
+    "☁️ Actualizar": "Se fija qué cambió y manda solo eso, sin cable: la página, el programa de la placa o las dos cosas. "
+                     "La placa se actualiza sola en 1 a 3 minutos.",
+    "✏️ Cambiar nombre": "Le cambia el nombre a la placa elegida. Si está en línea, por la nube; si no, por el cable USB.",
+    "➕ Agregar placa nueva": "Para una placa que nunca usaste con LUMIO: le ponés nombre y la grabás por USB (una sola vez).",
+    "🔌 Volver a grabar por USB": "Para rescatar una placa que ya usabas y no responde por la nube. Mantiene su nombre y su configuración.",
+    "🔌 Grabar por USB (primera vez)": "Graba por el cable la placa nueva que está elegida. Después se actualiza por la nube.",
+    "⚙️ Avanzado ▾": "Carpeta, nombre e identificadores del script de Google. Normalmente no hace falta tocarlo.",
+    "📋 Ver detalles": "Muestra el registro de lo que va haciendo el programa. Si algo falla, se abre solo.",
     "🔄 Buscar": "Busca de nuevo en qué puerto USB está conectada la placa.",
     "📋 Copiar": "Copia el enlace de la página para pegarlo en el celular o en un mensaje.",
     "🌐 Abrir": "Abre la página en el navegador de la PC.",
@@ -1411,9 +1411,7 @@ AYUDAS = {
     "📚 Librerías": "Librerías de Arduino que necesitan los sensores. Normalmente no hace falta tocarlo.",
     "Mostrar contraseñas": "Muestra u oculta las claves escritas en esta solapa.",
     "🗑️": "Borra de la lista la red WiFi elegida.",
-    "✏️ Cambiarle el nombre": "Le cambia el nombre a la placa elegida, por la nube. Tiene que estar en línea.",
     "📶 Cambiarle el WiFi": "Le manda a la placa elegida otra red WiFi y clave, por la nube. Tiene que estar en línea.",
-    "✏️ Renombrar y volver a grabar": "Le cambia el nombre a la placa y la vuelve a grabar por cable USB.",
     "①  Instalar lo que falta": "Instala Node.js y clasp, los programas que se usan para subir la página a Google.",
     "②  Conectar con Google": "Abre el navegador para autorizar tu cuenta de Google (se hace una sola vez).",
     "⚙️ Activar API de Apps Script (1 vez)": "Abre la página de Google donde se activa el permiso para subir scripts. Se hace una sola vez.",
@@ -3237,11 +3235,12 @@ class App:
             return p
         t_ini = solapa("🏠 Inicio", "Lo de todos los días: elegí la placa y actualizala. Lo demás está en las otras solapas de arriba.")
         t_pin = solapa("🔌 Pines y sensores", "Qué hay conectado en la placa elegida: luces/relés, entradas, botón, LCD, sensores y reglas. "
-                       "Después de cambiar algo, volvé a 🏠 Inicio y tocá «☁️ Actualizar TODO por la nube».")
+                       "Después de cambiar algo, volvé a 🏠 Inicio y tocá «☁️ Actualizar».")
         t_wifi = solapa("📶 WiFi y contraseñas", "Las claves de la página y el WiFi al que se conecta la placa. "
-                        "También sirve para cambiarle el nombre o el WiFi a una placa que ya funciona.")
+                        "También sirve para cambiarle el WiFi a una placa que ya funciona.")
         t_goo = solapa("⚙️ Google y proyecto", "Se configura una sola vez: los programas que hacen falta, la cuenta de Google "
                        "y los datos del script. Si algo falta, esta solapa se marca con ⚠️.")
+        self._t_wifi = t_wifi.pestana
         self._t_goo = t_goo.pestana
         self._t_goo_txt = "⚙️ Google y proyecto"
         self._t_goo_mostrada = False
@@ -3264,7 +3263,7 @@ class App:
         self._drive_esperando = False
         self._nube_error = ""
         self._buscando_nube = False
-        self._forzar_cable = False
+        self._borradores = {}
         self.cb_nube = ttk.Combobox(fw3, textvariable=self.var_nube, width=34, state="readonly")
         self.cb_nube.pack(side="left", padx=4, fill="x", expand=True)
         self.cb_nube.bind("<<ComboboxSelected>>", self._al_elegir_nube)
@@ -3277,49 +3276,38 @@ class App:
         self.lbl_nube_estado = tk.Label(nf, text="", bg=BG, fg=GRIS, font=("Segoe UI", 8),
                                         wraplength=380, justify="left", anchor="w")
         self.lbl_nube_estado.pack(fill="x", padx=6, pady=(0, 2))
-        fnom = tk.Frame(nf, bg=BG); fnom.pack(fill="x", padx=6, pady=(2, 0))
-        tk.Label(fnom, text="Nombre", width=7, anchor="w", bg=BG).pack(side="left")
-        tk.Entry(fnom, textvariable=self.var_apssid, width=22).pack(side="left", padx=4)
-        tk.Label(nf, text="ℹ️ El nombre es solo cómo se llama (y su red WiFi propia). Escribir otro nombre NO cambia de placa: "
-                          "para trabajar con otra placa, elegila en la lista «Placa».",
-                 bg=BG, fg=GRIS, font=("Segoe UI", 8), wraplength=380, justify="left").pack(anchor="w", padx=6, pady=(0, 2))
         self.lbl_pines = tk.Label(nf, text="", bg=BG, fg="#2c3e50",
                                   font=("Segoe UI", 8), wraplength=380, justify="left")
         self.lbl_pines.pack(anchor="w", padx=6, pady=(0, 3))
 
-        nub = tk.LabelFrame(izq, text="2️⃣ Actualizarla sin cable (por la nube, desde cualquier lado)", bg=BG, font=LF)
-        nub.pack(fill="x", pady=2)
+        fpl = tk.Frame(nf, bg=BG); fpl.pack(fill="x", padx=6, pady=(0, 5))
         bf = ("Segoe UI", 9, "bold")
-        self.b_todonube = tk.Button(nub, text="☁️ Actualizar TODO por la nube", command=self.todo_nube,
-                                    font=("Segoe UI", 11, "bold"), bg="#16a085", fg="white")
-        self.b_todonube.pack(fill="x", padx=6, pady=(5, 2))
-        fnb = tk.Frame(nub, bg=BG); fnb.pack(fill="x", padx=6, pady=(0, 5))
-        self.b_solonube = tk.Button(fnb, text="🌐 Solo la página", command=self.solo_nube,
-                                    font=bf, bg="#2980b9", fg="white")
-        self.b_solonube.pack(side="left", fill="x", expand=True, padx=(0, 2))
-        self.b_publicar = tk.Button(fnb, text="📦 Solo el programa de la placa", command=self.publicar_firmware,
-                                    font=bf, bg="#8e44ad", fg="white")
-        self.b_publicar.pack(side="left", fill="x", expand=True, padx=(2, 0))
+        self.b_nombre = tk.Button(fpl, text="✏️ Cambiar nombre", command=self.cambiar_nombre, font=bf, bg="#e67e22", fg="white")
+        self.b_nombre.pack(side="left", fill="x", expand=True, padx=(0, 2))
+        self.b_agregar = tk.Button(fpl, text="➕ Agregar placa nueva", command=self.agregar_placa, font=bf, bg="#2c3e50", fg="white")
+        self.b_agregar.pack(side="left", fill="x", expand=True, padx=(2, 0))
 
-        ar = tk.LabelFrame(der, text="🔧 Placa nueva: grabar por cable USB", bg=BG, font=LF)
+        nub = tk.LabelFrame(der, text="2️⃣ Actualizarla (por la nube, desde cualquier lado)", bg=BG, font=LF)
+        nub.pack(fill="x", pady=2)
+        self.b_actualizar = tk.Button(nub, text="☁️ Actualizar", command=self.actualizar,
+                                      font=("Segoe UI", 12, "bold"), bg="#16a085", fg="white")
+        self.b_actualizar.pack(fill="x", padx=6, pady=(6, 2))
+        self.lbl_pend = tk.Label(nub, text="", bg=BG, fg=GRIS, font=("Segoe UI", 9), wraplength=380, justify="left", anchor="w")
+        self.lbl_pend.pack(fill="x", padx=6, pady=(0, 5))
+
+        ar = tk.LabelFrame(der, text="🔌 Por cable USB (solo la primera vez o si no responde)", bg=BG, font=LF)
         ar.pack(fill="x", pady=2)
-        tk.Label(ar, text="Se usa la primera vez con cada placa. Después, todo se hace por la nube (cuadro 2️⃣).",
-                 bg=BG, fg=GRIS, font=("Segoe UI", 8), wraplength=380, justify="left").pack(anchor="w", padx=6, pady=(3, 0))
-        fa = tk.Frame(ar, bg=BG); fa.pack(fill="x", padx=6, pady=4)
-        tk.Label(fa, text="Puerto USB", bg=BG).pack(side="left")
-        self.cb_puerto = ttk.Combobox(fa, textvariable=self.var_puerto, width=12)
+        fa = tk.Frame(ar, bg=BG); fa.pack(fill="x", padx=6, pady=(4, 5))
+        tk.Label(fa, text="Puerto", bg=BG).pack(side="left")
+        self.cb_puerto = ttk.Combobox(fa, textvariable=self.var_puerto, width=8)
         self.cb_puerto.pack(side="left", padx=4)
         self.b_puertos = tk.Button(fa, text="🔄 Buscar", command=self.buscar_puertos)
         self.b_puertos.pack(side="left", padx=2)
+        self.b_usb = tk.Button(fa, text="🔌 Volver a grabar por USB", command=self.grabar_usb, font=bf, bg="#7f8c8d", fg="white")
+        self.b_usb.pack(side="left", fill="x", expand=True, padx=(4, 0))
         self.lbl_puerto = tk.Label(ar, text="", bg=BG, fg=GRIS, font=("Segoe UI", 9))
         self.lbl_puerto.pack(anchor="w", padx=6, pady=(0, 3))
         self._pc_prev = None
-        fhacer = tk.Frame(ar, bg=BG); fhacer.pack(fill="x", padx=6, pady=(2, 5))
-        self.b_hacer = tk.Button(fhacer, text="⚡ Grabar placa NUEVA (primera vez)", command=self.hacer_todo,
-                                 font=("Segoe UI", 10, "bold"), bg="#2c3e50", fg="white")
-        self.b_hacer.pack(side="left", fill="x", expand=True)
-        tk.Button(fhacer, text="↺ Reactivar", command=self.reactivar_pasos, font=("Segoe UI", 8),
-                  bg="#f39c12", fg="white").pack(side="left", padx=(4, 0), fill="y")
 
         FONDO_ENLACE = "#d6eaf8"                       # celeste suave: este cuadro se distingue del resto
         ef = tk.LabelFrame(der, text="🌐 Enlace de la página (para el celular)", bg=FONDO_ENLACE, font=LF)
@@ -3369,22 +3357,13 @@ class App:
                            "• Red propia: la que arma la placa con su nombre cuando no encuentra el WiFi "
                            "(clave de 8 letras o más; vacía = abierta).",
                  font=("Segoe UI", 8), bg=BG, fg=GRIS, justify="left", wraplength=330).pack(anchor="w", padx=6, pady=(2, 4))
-        cam = tk.LabelFrame(cwi, text="✏️ Cambiarle algo a una placa que ya funciona", bg=BG, font=LF)
+        cam = tk.LabelFrame(cwi, text="📶 Cambiarle el WiFi a una placa que ya funciona", bg=BG, font=LF)
         cam.grid(row=0, column=1, sticky="new", padx=(6, 0))
         tk.Label(cam, text="Por la nube (la placa tiene que estar 🟢 en línea):", bg=BG, fg=GRIS,
                  font=("Segoe UI", 8)).pack(anchor="w", padx=6, pady=(4, 0))
-        self.b_renom_nube = tk.Button(cam, text="✏️ Cambiarle el nombre", command=self.renombrar_nube,
-                                      font=bf, bg="#e67e22", fg="white")
-        self.b_renom_nube.pack(fill="x", padx=6, pady=(2, 3))
         self.b_wifi_nube = tk.Button(cam, text="📶 Cambiarle el WiFi", command=self.cambiar_wifi_placa,
                                      font=bf, bg="#2c3e50", fg="white")
         self.b_wifi_nube.pack(fill="x", padx=6, pady=(0, 6))
-        tk.Label(cam, text="Por cable USB (usa el puerto de 🏠 Inicio):", bg=BG, fg=GRIS,
-                 font=("Segoe UI", 8), wraplength=330, justify="left").pack(anchor="w", padx=6)
-        self.b_renombrar = tk.Button(cam, text="✏️ Renombrar y volver a grabar", command=self.renombrar,
-                                     bg="#f39c12", fg="white", font=bf)
-        self.b_renombrar.pack(fill="x", padx=6, pady=(2, 6))
-
         # ===== SOLAPA ⚙️ GOOGLE Y PROYECTO =====
         cgo = tk.Frame(t_goo, bg=BG); cgo.pack(fill="x")
         cgo.grid_columnconfigure((0, 1), weight=1)
@@ -3397,22 +3376,32 @@ class App:
                                font=("Segoe UI", 8))
         self.b_api.pack(anchor="w", padx=6, pady=(2, 3))
 
-        datos = tk.LabelFrame(cgo, text="📄 Datos del proyecto (script de Google)", bg=BG, font=LF)
-        datos.grid(row=0, column=1, sticky="new", padx=(6, 0))
+        res_ = tk.LabelFrame(cgo, text="📄 Tu script de Google", bg=BG, font=LF)
+        res_.grid(row=0, column=1, sticky="new", padx=(6, 0))
+        self.lbl_script = tk.Label(res_, text="", bg=BG, fg="#2c3e50", font=("Segoe UI", 9), justify="left", anchor="w", wraplength=360)
+        self.lbl_script.pack(fill="x", padx=6, pady=(4, 2))
+        fr_ = tk.Frame(res_, bg=BG); fr_.pack(fill="x", padx=6, pady=(2, 6))
+        tk.Button(fr_, text="📝 Abrir en Google", command=self.abrir_en_google).pack(side="left", padx=2)
+        self.b_avanzado = tk.Button(fr_, text="⚙️ Avanzado ▾", command=self.ver_avanzado)
+        self.b_avanzado.pack(side="left", padx=2)
+
+        datos = tk.LabelFrame(cgo, text="⚙️ Avanzado: datos del script", bg=BG, font=LF)
+        datos.grid(row=1, column=0, columnspan=2, sticky="new", pady=(6, 0))
+        self.f_avanzado = datos
+        datos.grid_remove()
         f = tk.Frame(datos, bg=BG); f.pack(fill="x", padx=6, pady=2)
         tk.Label(f, text="Carpeta (auto)", width=14, anchor="w", bg=BG).pack(side="left")
-        tk.Entry(f, textvariable=self.var_carpeta, width=26).pack(side="left", padx=2)
+        tk.Entry(f, textvariable=self.var_carpeta, width=60).pack(side="left", padx=2)
         tk.Button(f, text="📂", command=self.elegir_carpeta).pack(side="left")
         f = tk.Frame(datos, bg=BG); f.pack(fill="x", padx=6, pady=2)
         tk.Label(f, text="Nombre del script", width=14, anchor="w", bg=BG).pack(side="left")
         tk.Entry(f, textvariable=self.var_nombre, width=26).pack(side="left", padx=2)
         f = tk.Frame(datos, bg=BG); f.pack(fill="x", padx=6, pady=2)
         tk.Label(f, text="ID script", width=8, anchor="w", bg=BG).pack(side="left")
-        tk.Entry(f, textvariable=self.var_script, width=12).pack(side="left", padx=(2, 6))
+        tk.Entry(f, textvariable=self.var_script, width=28).pack(side="left", padx=(2, 6))
         tk.Label(f, text="ID publicación", anchor="w", bg=BG).pack(side="left")
-        tk.Entry(f, textvariable=self.var_deploy, width=12).pack(side="left", padx=2)
+        tk.Entry(f, textvariable=self.var_deploy, width=28).pack(side="left", padx=2)
         fg_ = tk.Frame(datos, bg=BG); fg_.pack(fill="x", padx=6, pady=2)
-        tk.Button(fg_, text="📝 Abrir en Google", command=self.abrir_en_google).pack(side="left", padx=2)
         tk.Button(fg_, text="📋 Elegir mi script", command=self.elegir_script).pack(side="left", padx=2)
         self.b_nuevo = tk.Button(datos, text="🆕 Crear script NUEVO con ese nombre",
                                  command=self.crear_script_nuevo, bg="#16a085", fg="white", font=("Segoe UI", 8, "bold"))
@@ -3439,22 +3428,13 @@ class App:
         self.var_apssid.trace_add("write", self._al_cambiar_nombre_ap)
 
         # ---------- botones de los pasos ----------
-        pasos = tk.Frame(self.v)          # contenedor oculto de los pasos sueltos ③ ④ ⑤ (los hacen los botones grandes)
-        ancho = 23
         self.b_instalar = tk.Button(marco, text="①  Instalar lo que falta", command=self.instalar_clasp,
                                     font=bf, bg="#3498db", fg="white")
         self.b_login = tk.Button(marco, text="②  Conectar con Google", command=self.conectar,
                                  font=bf, bg="#3498db", fg="white")
-        self.b_todo = tk.Button(pasos, text="③  Crear los 3 archivos", command=self.crear_todo,
-                                font=bf, bg="#e67e22", fg="white", width=ancho)
-        self.b_subir = tk.Button(pasos, text="④  Subir y publicar", command=self.subir,
-                                 font=bf, bg="#27ae60", fg="white", width=ancho)
-        self.b_cargar = tk.Button(pasos, text="⑤  Preparar y cargar ESP32", command=self.cargar_esp32,
-                                  font=bf, bg="#c0392b", fg="white", width=ancho)
-        for _b in (self.b_instalar, self.b_login, self.b_hacer, self.b_todonube, self.b_solonube, self.b_publicar, self.b_renom_nube, self.b_wifi_nube):
+        for _b in (self.b_instalar, self.b_login, self.b_usb, self.b_agregar, self.b_actualizar, self.b_nombre, self.b_wifi_nube):
             _b.config(disabledforeground="#ecf0f1")      # que el texto se lea aunque el botón esté deshabilitado
-        self.base_pasos = {b: (b.cget("text"), b.cget("bg")) for b in
-                           (self.b_instalar, self.b_login, self.b_todo, self.b_subir, self.b_cargar)}
+        self.base_pasos = {b: (b.cget("text"), b.cget("bg")) for b in (self.b_instalar, self.b_login)}
 
         fila = tk.Frame(self.v, bg=BG)
         fila.grid(row=4, column=0, columnspan=2, sticky="nsew", padx=12, pady=(2, 2))
@@ -3464,6 +3444,7 @@ class App:
                                              bg="#1e1e1e", fg="#dcdcdc", state="disabled")
         self.log.tag_configure("verde", foreground="#2ecc71", font=("Consolas", 9, "bold"))
         self.log.grid(row=0, column=0, sticky="nsew")
+        self.f_log = fila
 
         fbarra = tk.Frame(self.v, bg=self.v.cget("bg"))
         fbarra.grid(row=5, column=0, columnspan=2, sticky="ew", padx=12, pady=2)
@@ -3472,14 +3453,18 @@ class App:
         self.b_cancel = tk.Button(fbarra, text="⛔ Cancelar", command=self.cancelar_tarea,
                                   font=("Segoe UI", 8, "bold"), bg="#95a5a6", fg="white", state="disabled")
         self.b_cancel.pack(side="right", padx=(4, 0))
+        self.b_detalles = tk.Button(fbarra, text="📋 Ver detalles", command=self.ver_detalles, font=("Segoe UI", 8, "bold"))
+        self.b_detalles.pack(side="right", padx=(4, 0))
         self.barra = ttk.Progressbar(fbarra, mode="indeterminate")
         self.barra.pack(side="left", fill="x", expand=True)
         self.prog_activo = False
         self.prog = None
         self.pct_mostrado = 0.0
         self._buf_prog = ""
-        self.estado = tk.Label(self.v, text="Listo.", bg=BG, fg="#2c3e50", font=("Segoe UI", 9))
+        self.estado = tk.Label(self.v, text="Listo.", bg=BG, fg="#2c3e50", font=("Segoe UI", 10))
         self.estado.grid(row=6, column=0, columnspan=2, pady=(0, 6))
+
+        self.ver_detalles(False)
 
         def nombre_a_carpeta(*_):
             c = carpeta_de_proyecto(self.var_nombre.get())
@@ -3497,6 +3482,10 @@ class App:
         if (self.var_nombre.get().strip() and self.var_script.get().strip() and self.var_deploy.get().strip()
                 and "nombre_creado" not in h0):
             h0["nombre_creado"] = self.var_nombre.get().strip()
+        if h0.get("subido") and "clave_subida" not in h0:      # con qué contraseña quedó publicada la página
+            h0["clave_subida"] = hashlib.sha1(self.var_clave.get().encode("utf-8")).hexdigest()
+        if not (self.var_script.get().strip() and self.var_deploy.get().strip()):
+            self.ver_avanzado(True)
         for var in (self.var_clave, self.var_ssid, self.var_wpass, self.var_apssid, self.var_appass,
                     self.var_carpeta, self.var_script, self.var_deploy, self.var_nombre):
             var.trace_add("write", lambda *_: self.refrescar_botones())
@@ -3670,6 +3659,30 @@ class App:
         except Exception:
             pass
 
+    def ver_detalles(self, si=None):
+        """Muestra u oculta el registro (el cuadro negro). Sin argumento, cambia de uno a otro."""
+        si = (not self.f_log.winfo_manager()) if si is None else si
+        if si == bool(self.f_log.winfo_manager()) and hasattr(self, "_log_visto"):
+            return
+        self._log_visto = True
+        if si:
+            self.f_log.grid()
+            self.v.grid_rowconfigure(4, weight=1000, minsize=62)
+        else:
+            self.f_log.grid_remove()
+            self.v.grid_rowconfigure(4, weight=0, minsize=0)
+        self.b_detalles.config(text="📋 Ocultar detalles" if si else "📋 Ver detalles")
+        if self._tam_puesto:
+            self.v.after(50, self._ajustar_ventana)
+
+    def ver_avanzado(self, si=None):
+        si = (not self.f_avanzado.winfo_manager()) if si is None else si
+        if si:
+            self.f_avanzado.grid()
+        else:
+            self.f_avanzado.grid_remove()
+        self.b_avanzado.config(text="⚙️ Avanzado ▴" if si else "⚙️ Avanzado ▾")
+
     def escribir(self, txt):
         self._a_archivo(time.strftime("%H:%M:%S ") + txt.rstrip("\n"))
         def f():
@@ -3677,6 +3690,8 @@ class App:
             self.log.insert("end", txt.rstrip("\n") + "\n")
             self.log.see("end")
             self.log.configure(state="disabled")
+            if txt.startswith(("❌", "⛔ Se detuvo", "ERROR")):
+                self.ver_detalles(True)
         self.ui(f)
 
     def escribir_vivo(self, trozo):
@@ -3691,6 +3706,7 @@ class App:
                     continue
                 actual = self.log.get("end-1c linestart", "end-1c")
                 if "Connecting" in (actual + parte):
+                    self.ver_detalles(True)        # hay que ver los puntitos para saber cuándo apretar BOOT
                     # los puntitos de 'Connecting......' van en verde: ahi hay que apretar BOOT
                     for pedazo in re.split(r"(\.+)", parte):
                         if pedazo:
@@ -3702,7 +3718,11 @@ class App:
         self.ui(f)
 
     def set_estado(self, txt):
-        self.ui(lambda: self.estado.config(text=txt))
+        def f():
+            self.estado.config(text=txt)
+            if txt.startswith("❌"):
+                self.ver_detalles(True)
+        self.ui(f)
 
     def set_ocupado(self, si):
         def f():
@@ -3798,12 +3818,29 @@ class App:
         if tipo == "ino":
             datos.append(self.var_deploy.get().strip())
         elif tipo == "gs":
-            datos = [datos[2], self.var_script.get().strip(), self.var_deploy.get().strip()]
+            datos = [self.var_clave.get(), self.var_script.get().strip(), self.var_deploy.get().strip()]
         datos.append(MARCA_PLANTILLA)      # si cambia la version de las plantillas, los pasos se vuelven a habilitar
-        if tipo != "ino":                  # la pagina cambia sin tocar el sketch: ③ y ④ se habilitan, ⑤ no
+        if tipo != "ino":                  # la pagina cambia sin tocar el sketch: hay que subir la página, no la placa
             datos.append(MARCAS_PLANTILLA["Pagina.html"])
-            datos.append(MARCAS_PLANTILLA["Codigo.gs"])     # si cambia el script de Google, ③ y ④ se vuelven a habilitar
+            datos.append(MARCAS_PLANTILLA["Codigo.gs"])     # si cambia el script de Google, hay que volver a subir la página
         return hashlib.sha1(json.dumps(datos).encode("utf-8")).hexdigest()
+
+    def _marcar_enviado(self, ident, firma):
+        """Anota qué programa se le mandó a cada placa (por cable o por la nube), para saber después si hay cambios."""
+        self.cfg.setdefault("hechos", {}).setdefault("enviado", {})[ident] = firma
+        self.marcar("cargado", firma)
+
+    def _pendiente(self):
+        """(hay que subir la página?, hay que mandarle el programa a la placa elegida?)"""
+        h = self.cfg.get("hechos") or {}
+        pagina = h.get("subido") != self.firma("gs")
+        firma, enviado = self.firma("ino"), h.get("enviado") or {}
+        ident = self._id_nube()
+        if ident in enviado:
+            programa = enviado[ident] != firma
+        else:                                       # lo mandado antes de llevar la cuenta por placa
+            programa = firma not in (h.get("nube"), h.get("cargado"))
+        return pagina, programa
 
     def marcar(self, clave, valor=True):
         self.cfg.setdefault("hechos", {})[clave] = valor
@@ -3813,15 +3850,10 @@ class App:
     def refrescar_botones(self):
         """Habilita solo lo que falta: lo ya hecho queda gris y deshabilitado hasta que cambies algo."""
         h = self.cfg.get("hechos") or {}
-        carpeta = self.var_carpeta.get().strip()
-        existen = all(os.path.isfile(os.path.join(carpeta, n)) for n in ("Codigo.gs", "Pagina.html", ARCHIVO_INO))
         req, login = self.req_ok, self.login_ok
         pasos = {
             self.b_instalar: (req, True),
             self.b_login: (login, req),
-            self.b_todo: (existen and h.get("archivos") == self.firma("arch"), True),
-            self.b_subir: (h.get("subido") == self.firma("gs"), req and login and existen),
-            self.b_cargar: (h.get("cargado") == self.firma("ino"), existen),
         }
         for b, (hecho, puede) in pasos.items():
             txt, col = self.base_pasos[b]
@@ -3840,9 +3872,11 @@ class App:
         ok_nuevo = (not self.ocupado) and req and login and nombre and nombre != h.get("nombre_creado")
         self.b_nuevo.config(state="normal" if ok_nuevo else "disabled", bg="#16a085" if ok_nuevo else "#95a5a6")
         self.b_puertos.config(state="disabled" if self.ocupado else "normal")
-        if getattr(self, "b_renombrar", None) is not None:
-            self.b_renombrar.config(state="disabled" if self.ocupado else "normal")
-        self._botones_inteligentes(req, login, existen, h)
+        self._botones_inteligentes(req, login)
+        sc, de = self.var_script.get().strip(), self.var_deploy.get().strip()
+        self.lbl_script.config(text=(f"✅ «{nombre or 'sin nombre'}» creado y publicado." if sc and de else
+                                     f"⚠️ «{nombre or 'sin nombre'}» creado, pero sin publicar." if sc else
+                                     "⚠️ Todavía no hay script: ponele un nombre y tocá «🆕 Crear script NUEVO con ese nombre» en «Avanzado»."))
         if self._api_ok is True:
             if self.b_api.winfo_manager():
                 self.b_api.pack_forget()
@@ -3881,23 +3915,45 @@ class App:
                 return True, it
         return True, None
 
-    def _botones_inteligentes(self, req, login, existen, h):
-        """Decide solo qué botones grandes se habilitan, según lo que la nube dice de la placa elegida:
-        placa nueva o sin la función de nube -> «Grabar placa NUEVA»; placa que ya se actualiza por la nube -> los botones de la nube."""
+    def _sin_nube(self):
+        """La nube contestó y la placa elegida no está, o tiene un programa viejo que no se actualiza sola."""
+        conocida, ficha = self._info_placa()
+        return conocida and (ficha is None or ficha.get("fv") is None)
+
+    def _es_nueva(self):
+        """La placa elegida todavía no se grabó nunca (la nube no la conoce)."""
+        conocida, ficha = self._info_placa()
+        pr = (self.cfg.get("perfiles") or {}).get(self._id_nube())
+        return ficha is None and not (pr or {}).get("grabada")
+
+    def _botones_inteligentes(self, req, login):
+        """Habilita los botones de Inicio según lo que la nube dice de la placa elegida y muestra qué falta enviar."""
         libre = (not self.ocupado) and req and login
         deploy = bool(self.var_deploy.get().strip())
         conocida, ficha = self._info_placa()
-        sin_nube = conocida and (ficha is None or ficha.get("fv") is None)
-        necesita_cable = (not deploy) or sin_nube or (not conocida) or self._forzar_cable
-        nube_ok = deploy and not sin_nube           # si no se pudo consultar, se deja intentar
+        sin_nube = self._sin_nube()
+        en_linea = bool(ficha) and bool(ficha.get("on")) and ficha.get("fv") is not None
+        h = self.cfg.get("hechos") or {}
         def poner(b, activo, color):
             b.config(state="normal" if activo else "disabled", bg=color if activo else "#95a5a6")
-        poner(self.b_hacer, libre and necesita_cable, "#e67e22" if (conocida and sin_nube) or not deploy else "#2c3e50")
-        poner(self.b_todonube, libre and nube_ok, "#16a085")
-        poner(self.b_solonube, libre and deploy, "#2980b9")
-        poner(self.b_publicar, (not self.ocupado) and req and login and existen and nube_ok, "#8e44ad")
-        poner(self.b_renom_nube, libre and nube_ok and bool(ficha) and bool(ficha.get("on")) and ficha.get("fv") is not None, "#e67e22")
-        poner(self.b_wifi_nube, libre and nube_ok and bool(ficha) and bool(ficha.get("on")) and ficha.get("fv") is not None, "#2c3e50")
+        nueva = self._es_nueva()
+        self.b_usb.config(text="🔌 Grabar por USB (primera vez)" if nueva else "🔌 Volver a grabar por USB")
+        poner(self.b_usb, libre, "#e67e22" if nueva or sin_nube else "#7f8c8d")
+        poner(self.b_agregar, libre, "#2c3e50")
+        poner(self.b_actualizar, libre and deploy, "#16a085")
+        poner(self.b_nombre, not self.ocupado, "#e67e22")
+        poner(self.b_wifi_nube, libre and deploy and en_linea, "#2c3e50")
+        pagina, programa = self._pendiente()
+        n = self._nombre_ap()
+        if not deploy:
+            t, c = "Todavía no hay una página publicada.", "#7f8c8d"
+        elif sin_nube:
+            t = ("Para enviar: la página. " if pagina else "La página está al día. ") + f"«{n}» se graba por USB."
+            c = "#9c640c"
+        else:
+            que = [x for x, si in (("la página", pagina), (f"el programa de «{n}»", programa)) if si]
+            t, c = ("Para enviar: " + " y ".join(que) + ".", "#1a5276") if que else ("Todo enviado: no hay cambios.", "#1e8449")
+        self.lbl_pend.config(text=t, fg=c)
         texto, color, fondo, detalle = self._texto_asistente(req, login, h, deploy, conocida, ficha, sin_nube)
         self.lbl_asist.config(text=texto, fg=color, bg=fondo)
         self.lbl_nube_estado.config(text=detalle)
@@ -3913,14 +3969,15 @@ class App:
         def r(t, c, d=""):
             return t, c[0], c[1], d
         if self.ocupado:
-            return r("⏳ Trabajando... mirá el registro de abajo.", GRIS)
+            return r("⏳ Trabajando... el avance se ve abajo.", GRIS)
         if not req:
             return r("👉 Paso 1: tocá «① Instalar lo que falta» (solapa «⚙️ Google y proyecto»).", AZUL)
         if not login:
             return r("👉 Paso 2: tocá «② Conectar con Google» (solapa «⚙️ Google y proyecto»).", AZUL)
         usb = bool(self._pc_prev)
         if not deploy:
-            return r("🆕 Primera vez: conectá el ESP32 por USB y tocá «⚡ Grabar placa NUEVA». Crea la web y graba la placa.", NARANJA,
+            return r("🆕 Primera vez: creá tu script en «⚙️ Google y proyecto» y después tocá «➕ Agregar placa nueva»." if not self.var_script.get().strip()
+                     else "🆕 Primera vez: conectá el ESP32 por USB y tocá «➕ Agregar placa nueva». Publica la página y graba la placa.", NARANJA,
                      "Todavía no hay una página publicada.")
         if not conocida:
             if self._nube_error:
@@ -3929,20 +3986,18 @@ class App:
             return r("☁️ Consultando la nube...", GRIS)
         if sin_nube:
             extra = " Detecté una placa por USB." if usb else ""
-            return r(f"🆕 «{n}» todavía no se actualiza por la nube. Conectala por USB y tocá «⚡ Grabar placa NUEVA».{extra}", NARANJA,
-                     "Esa placa no está registrada o tiene un programa viejo. Se graba UNA vez por cable; después todo es por la nube. "
-                     "(«🌐 Solo la página» sí funciona.)")
+            return r(f"🆕 «{n}» todavía no se actualiza por la nube. Conectala por USB y tocá «{self.b_usb.cget('text')}».{extra}", NARANJA,
+                     "Esa placa no está registrada o tiene un programa viejo. Se graba UNA vez por cable; después todo es por la nube.")
         fv, pub = ficha.get("fv"), ficha.get("pub")
         estado = ("🟢 en línea" if ficha.get("on") else "🔴 sin conexión") + f" · firmware {fv}"
-        firma = self.firma("ino")
-        cambios = h.get("nube") != firma and h.get("cargado") != firma
+        cambios = any(self._pendiente())
         if cambios:
-            return r(f"⬆ Hay cambios sin enviar a «{n}». Tocá «☁️ Actualizar TODO por la nube».", AZUL, estado)
+            return r("⬆ Hay cambios sin enviar. Tocá «☁️ Actualizar».", AZUL, estado)
         if pub and fv != pub:
             if ficha.get("on"):
                 return r(f"⏳ Firmware nuevo publicado: «{n}» lo está instalando (1 a 3 minutos, se reinicia sola).", AZUL, estado)
             return r(f"⏳ Firmware nuevo publicado, pero «{n}» está sin conexión: lo instala cuando se conecte.", NARANJA, estado)
-        return r(f"✅ «{n}» está al día. Si cambiás pines, sensores o nombres, tocá «☁️ Actualizar TODO por la nube».", VERDE, estado)
+        return r(f"✅ «{n}» está al día. Si cambiás pines o sensores, tocá «☁️ Actualizar».", VERDE, estado)
 
     def verificar_api(self):
         """Mira si la API de Apps Script está activada en la cuenta (con el permiso que ya guardó clasp). Si lo está, se esconde el botón."""
@@ -4054,7 +4109,7 @@ class App:
         clave = self.var_clave.get()
         if not dep or not clave:
             if not silencioso:
-                messagebox.showerror("Placas en la nube", "Primero grabá la placa por primera vez con «⚡ Grabar placa NUEVA» o tocá «🌐 Solo la página» (todavía no hay una página publicada).")
+                messagebox.showerror("Placas en la nube", "Todavía no hay una página publicada: creá tu script en la solapa «⚙️ Google y proyecto».")
             return
         self._buscando_nube = True
         if not silencioso:
@@ -4079,7 +4134,7 @@ class App:
                     error = "El script rechazó la contraseña (¿es la misma con la que se subió?)."
                 elif "<" in t0[:300]:
                     error = ("El script publicado en Google todavía es una versión vieja y no sabe responder a «Buscar».\n\n"
-                             "Tocá «🌐 Solo la página» (sube la versión nueva, no toca la placa) y después volvé a tocar «Buscar».")
+                             "Tocá «☁️ Actualizar» y después volvé a tocar «Buscar».")
                 else:
                     error = "Respuesta rara del script: " + t0[:200]
             except Exception as e:
@@ -4094,7 +4149,7 @@ class App:
         clave = self.var_clave.get()
         ident, nombre = self._id_nube(), self._nombre_ap()
         if not dep or not clave:
-            al_terminar([], "Todavía no hay una página publicada: grabá la placa o tocá «🌐 Solo la página» primero.")
+            al_terminar([], "Todavía no hay una página publicada: creá tu script en la solapa «⚙️ Google y proyecto».")
             return
 
         def tarea():
@@ -4106,15 +4161,15 @@ class App:
                 with urllib.request.urlopen(req, timeout=40) as rr:
                     txt = rr.read().decode("utf-8", "replace").lstrip()
                 if not txt.startswith("["):
-                    raise ValueError("el script no respondió la lista de placas (¿contraseña o versión vieja? probá «🌐 Solo la página»)")
+                    raise ValueError("el script no respondió la lista de placas (¿contraseña o versión vieja? probá «☁️ Actualizar»)")
                 lista = json.loads(txt)
                 it = next((x for x in lista if x.get("n") == ident), None) or next((x for x in lista if x.get("nom") == nombre), None)
                 if it is None:
                     error = f"«{nombre}» no está registrada en la nube todavía."
                 elif "i2c" not in it:
-                    error = "El script publicado es de una versión anterior: tocá «🌐 Solo la página» y volvé a escanear."
+                    error = "El script publicado es de una versión anterior: tocá «☁️ Actualizar» y volvé a escanear."
                 elif it.get("i2c") is None:
-                    error = (f"«{nombre}» tiene un firmware que todavía no escanea el bus I2C: mandale «📦 Solo el programa de la placa» "
+                    error = (f"«{nombre}» tiene un firmware que todavía no escanea el bus I2C: mandale el programa nuevo con «☁️ Actualizar» "
                              "(por la nube) y, cuando arranque, volvé a escanear.")
                 else:
                     encontrados = leer_i2c(it.get("i2c"))
@@ -4158,7 +4213,7 @@ class App:
             etiquetas.append(et)
             if not silencioso:
                 self.escribir(("🟢 " if it.get("on") else "🔴 ") + f"{nom_vis}: " + ("en línea" if it.get("on") else "sin conexión") + " · " + fw)
-        self.cb_nube.config(values=etiquetas)
+        self._listar_placas()
         # las placas que ya tienen configuración guardada en esta PC pero no en la nube se suben una vez (queda respaldo en Drive)
         ya = getattr(self, "_perfiles_subidos", set())
         for it in lista:
@@ -4171,6 +4226,8 @@ class App:
         previa = [e for e in etiquetas if self._nube_map[e] == actual]
         if previa:
             self.var_nube.set(previa[0])
+        elif actual in (self.cfg.get("perfiles") or {}):
+            self.var_nube.set(self._etiqueta_nueva())     # que nunca quede a la vista otra placa que la elegida
         elif not silencioso:
             if not lista:
                 self.escribir("⚠️ No hay ninguna placa registrada en la nube todavía (una placa aparece cuando se conecta por primera vez).")
@@ -4186,6 +4243,9 @@ class App:
     def quitar_placa_nube(self):
         """Quita del todo la placa elegida en «Placa»: de la nube de Google (lista, firmware, configuración y perfil de Drive) y de esta PC."""
         n = self._nube_map.get(self.var_nube.get())
+        if not n and self.var_nube.get() and self._info_placa() == (True, None):
+            self._quitar_local()
+            return
         if not n:
             messagebox.showinfo("Quitar placa", "Primero elegí en «Placa» la que querés quitar (tocá «☁️ Buscar» si la lista está vacía).")
             return
@@ -4222,13 +4282,44 @@ class App:
                 elif txt.lower().startswith("no autorizado"):
                     error = "El script rechazó la contraseña."
                 elif "<" in txt[:300]:
-                    error = "El script publicado es de una versión anterior y no sabe quitar placas: tocá «🌐 Solo la página» y probá de nuevo."
+                    error = "El script publicado es de una versión anterior y no sabe quitar placas: tocá «☁️ Actualizar» y probá de nuevo."
                 else:
                     error = "Respuesta rara del script: " + txt[:200]
             except Exception as e:
                 error = f"No se pudo conectar con Google: {e}"
             self.ui(lambda: self._placa_quitada(n, nom, ok, error))
         threading.Thread(target=tarea, daemon=True).start()
+
+    def _etiqueta_nueva(self):
+        """Cómo se muestra en la lista la placa elegida cuando la nube no la conoce."""
+        pr = (self.cfg.get("perfiles") or {}).get(self._id_nube()) or {}
+        return f"{self._nombre_ap()}  🆕 " + ("no figura en la nube" if pr.get("grabada") else "todavía sin grabar")
+
+    def _listar_placas(self):
+        """Llena la lista «Placa»: las de la nube y las que se agregaron en esta PC y todavía no se conectaron."""
+        en_nube = set(self._nube_map.values())
+        self._borradores = {}
+        for k, v in (self.cfg.get("perfiles") or {}).items():
+            if v.get("borrador") and k not in en_nube:
+                self._borradores[f"{v.get('nombre') or k}  🆕 " + ("no figura en la nube" if v.get("grabada") else "todavía sin grabar")] = k
+        self.cb_nube.config(values=list(self._nube_map) + list(self._borradores))
+
+    def _quitar_local(self):
+        """Quita de esta PC una placa que la nube no conoce y vuelve a la primera de la lista."""
+        nom = self._nombre_ap()
+        if not messagebox.askyesno("Quitar placa", f"«{nom}» no está en la nube.\n\n¿Borrar su configuración de esta PC?\n\nNo se puede deshacer."):
+            return
+        (self.cfg.get("perfiles") or {}).pop(self._id_nube(), None)
+        self._id_activo = None
+        self.cfg["id_activo"] = ""
+        guardar_config(self.cfg)
+        self.escribir(f"✅ «{nom}» quitada de esta PC.")
+        self._listar_placas()
+        etiquetas = list(self._nube_map)
+        self.var_nube.set(etiquetas[0] if etiquetas else "")
+        if etiquetas:
+            self._al_elegir_nube()
+        self.refrescar_botones()
 
     def _placa_quitada(self, n, nom, ok, error):
         self.b_quitar.config(state="normal")
@@ -4250,6 +4341,14 @@ class App:
 
     def _al_elegir_nube(self, _=None):
         """La placa elegida (por su identificador) pasa a ser la activa y se abre SU configuración, la guardada en la nube."""
+        n = self._borradores.get(self.var_nube.get())
+        if n:                                       # agregada en esta PC y todavía sin conectarse: su configuración está acá
+            self.guardar()
+            pr = self.cfg["perfiles"][n]
+            self._perfil_activo = None
+            self._activar_placa(n, pr.get("nombre") or n)
+            self._aplicar_perfil(n, pr, aviso=False)
+            return
         n = self._nube_map.get(self.var_nube.get())
         if not n:
             return
@@ -4310,7 +4409,7 @@ class App:
                 with urllib.request.urlopen(req, timeout=90) as rr:
                     txt = rr.read().decode("utf-8", "replace").strip()
             except Exception as e:
-                self.ui(lambda: self.escribir("🗂️ No pude ordenar Drive todavía: " + str(e)[:150]))
+                self.ui(lambda e=e: self.escribir("🗂️ No pude ordenar Drive todavía: " + str(e)[:150]))
                 return
             if not txt.startswith("ok|"):
                 self.ui(lambda: self.escribir("🗂️ Ordenar Drive: respuesta del script → " + re.sub(r"<[^>]+>", " ", txt)[:200]))
@@ -4397,6 +4496,8 @@ class App:
                 self.escribir(f"🆕 «{nom}» es una placa nueva; «{viejo}» quedó con su configuración de antes.")
                 return True
             misma = True
+        if pr is not None and self._info_placa()[1]:
+            pr["grabada"] = True                    # la nube ya la conoce: conserva su identificador
         if pr is None or not pr.get("grabada"):
             self._nueva_identidad()                 # todavía no se grabó: identificador único desde cero
             return True
@@ -4425,12 +4526,6 @@ class App:
         self.escribir("⛔ Cancelado por el usuario.")
         self.set_estado("⛔ Cancelando...")
         matar_arbol(self.proc_actual)
-
-    def reactivar_pasos(self):
-        self._forzar_cable = True        # vuelve a habilitar «Grabar placa NUEVA» aunque la placa ya se actualice por la nube
-        self.cfg["hechos"] = {}
-        guardar_config(self.cfg)
-        self.refrescar_botones()
 
     def elegir_carpeta(self):
         d = filedialog.askdirectory(initialdir=self.var_carpeta.get() or DIR_APP)
@@ -4496,7 +4591,7 @@ class App:
                     if m:
                         items.append((m.group(1).strip(), m.group(2)))
                 if not items:
-                    self.set_estado("❌ No pude listar tus scripts (ver registro)")
+                    self.set_estado("❌ No pude listar tus scripts (ver detalles)")
                     self.ui(lambda: messagebox.showerror("Elegir mi script", "No encontré scripts en tu cuenta (¿está conectada con Google? ¿activaste la API de Apps Script?).\n\n" + "\n".join((txt or "").strip().splitlines()[-5:])))
                     return
                 self.set_estado("📋 Elegí tu script en la ventana.")
@@ -4564,11 +4659,11 @@ class App:
             def fin():
                 if dep:
                     self.var_deploy.set(dep)
-                    self.escribir(f"✅ Publicación encontrada: {dep[:12]}… Tocá «🌐 Solo la página» para comprobar y «☁️ Buscar» para ver tus placas.")
+                    self.escribir(f"✅ Publicación encontrada: {dep[:12]}… Tocá «☁️ Actualizar» para comprobar y «☁️ Buscar» para ver tus placas.")
                     self.set_estado("✅ Script elegido y publicación encontrada")
                 else:
                     self.var_deploy.set("")
-                    self.escribir("⚠️ Ese script todavía no tiene una publicación (aplicación web). Tocá «🌐 Solo la página» para publicarla.")
+                    self.escribir("⚠️ Ese script todavía no tiene una publicación (aplicación web). Tocá «☁️ Actualizar» para publicarla.")
                     self.set_estado("⚠️ Script elegido, sin publicación todavía")
                 self.guardar()
             self.ui(fin)
@@ -4666,6 +4761,7 @@ class App:
         n = self._id_nube()
         previo = perf.get(n) or {}
         perf[n] = {"nombre": self._nombre_ap(), "grabada": bool(previo.get("grabada")),
+                   "borrador": bool(previo.get("borrador")),
                    "pines": json.loads(json.dumps(self.cfg["pines"])),
                    "rele_bajo": self.cfg.get("rele_bajo", "ALTO"),
                    "sensores": json.loads(json.dumps(self.cfg.get("sensores") or [])),
@@ -4812,7 +4908,7 @@ class App:
                 else:
                     self.ui(lambda: self.escribir("⚠️ No pude guardar la configuración en la nube: " + txt.strip()[:120].replace("\n", " ")))
             except Exception as e:
-                self.ui(lambda: self.escribir(f"⚠️ No pude guardar la configuración en la nube: {e}"))
+                self.ui(lambda e=e: self.escribir(f"⚠️ No pude guardar la configuración en la nube: {e}"))
         threading.Thread(target=tarea, daemon=True).start()
 
     def escribir_pines_txt(self, avisar=False):
@@ -4966,7 +5062,7 @@ class App:
             try:
                 if not (node_en_deps() or shutil.which("node")):
                     if not self.instalar_node():
-                        self.set_estado("❌ No se pudo instalar Node.js (ver registro). Instalalo desde nodejs.org")
+                        self.set_estado("❌ No se pudo instalar Node.js (ver detalles). Instalalo desde nodejs.org")
                         return
                     self.escribir("✅ Node.js instalado")
                 if not (clasp_en_deps() or shutil.which("clasp")):
@@ -4975,7 +5071,7 @@ class App:
                     preparar_entorno_deps()
                     asegurar_path()
                     if cod != 0 or not shutil.which("clasp"):
-                        self.set_estado("❌ Error al instalar clasp (mirá el registro)")
+                        self.set_estado("❌ Error al instalar clasp (ver detalles)")
                         return
                 self.set_estado("✅ Todo instalado. Ahora tocá Conectar con Google.")
             finally:
@@ -4997,7 +5093,7 @@ class App:
             if cod == 0:
                 self.set_estado("✅ Cuenta conectada")
             else:
-                self.set_estado("❌ No se pudo conectar (mirá el registro)")
+                self.set_estado("❌ No se pudo conectar (ver detalles)")
             self.set_ocupado(False)
             self.verificar()
         threading.Thread(target=tarea, daemon=True).start()
@@ -5043,7 +5139,7 @@ class App:
         if not ficha.get("wf"):
             messagebox.showinfo("Cambiar WiFi",
                                 f"La placa «{nombre}» todavía tiene un firmware anterior que no sabe cambiar de WiFi por la nube.\n\n"
-                                "Primero tocá «Actualizar TODO por la nube» y esperá a que termine. Después volvé a este botón.")
+                                "Primero tocá «☁️ Actualizar» y esperá a que termine. Después volvé a este botón.")
             return
         ident = self._id_nube()
         w = tk.Toplevel(self.v)
@@ -5098,7 +5194,7 @@ class App:
                         return
                 self.ui(lambda: poner("⌛ La placa no contestó a tiempo. Revisá que esté en línea y probá de nuevo.", "#c0392b"))
             except Exception as e:
-                self.ui(lambda: poner("❌ No pude hablar con la nube: " + str(e)[:100], "#c0392b"))
+                self.ui(lambda e=e: poner("❌ No pude hablar con la nube: " + str(e)[:100], "#c0392b"))
 
         def mostrar_lista(redes):
             if not vivo():
@@ -5172,7 +5268,7 @@ class App:
                     self.ui(lambda: (poner("⌛ No llegó la respuesta. Si la placa cambió de red, aparecerá en línea en un rato; tocá «Buscar» para verla.", "#c0392b"),
                                      b_ok.config(state="normal", bg="#27ae60") if vivo() else None))
                 except Exception as e:
-                    self.ui(lambda: poner("❌ No pude hablar con la nube: " + str(e)[:100], "#c0392b"))
+                    self.ui(lambda e=e: poner("❌ No pude hablar con la nube: " + str(e)[:100], "#c0392b"))
             threading.Thread(target=tarea, daemon=True).start()
 
         b_ok.config(command=conectar)
@@ -5183,6 +5279,7 @@ class App:
         try:
             e = self.ent_clave
             if si:
+                self.nb.select(self._t_wifi)
                 e.config(bg="#ffe08a", highlightthickness=2, highlightbackground="#e67e22", highlightcolor="#e67e22")
                 e.focus_set()
                 e.select_range(0, "end")
@@ -6225,7 +6322,7 @@ class App:
             nuevas = [l for l in libs_necesarias(self.cfg)]
             w.destroy()
             self._tras_cambio_config(f"📡 Sensores y reglas guardados ({resumen_sensores(self.cfg)}). "
-                                     f"Para que la placa los use: ⚡ HACER TODO (o crear y grabar). Librerías necesarias: {', '.join(nuevas)}.")
+                                     f"Para que la placa los use: tocá «☁️ Actualizar» en 🏠 Inicio. Librerías necesarias: {', '.join(nuevas)}.")
         bf = tk.Frame(w, bg="#f8f9fa"); bf.pack(pady=(2, 12))
         tk.Button(bf, text="✅ Aceptar", command=aceptar, bg="#27ae60", fg="white", font=("Segoe UI", 9, "bold"), width=14).pack(side="left", padx=4)
         tk.Button(bf, text="Cancelar", command=w.destroy, width=10).pack(side="left", padx=4)
@@ -6490,46 +6587,6 @@ class App:
         self._centrar_sobre(w, self.v)
         cargar_instaladas()
 
-    def crear_todo(self, directo=False):
-        """Crea .ino + .gs + .html desde las plantillas y les aplica contraseña, WiFi, AP, pines y URL."""
-        if self.ocupado:
-            return False
-        self.guardar()
-        if not self.clave_valida():
-            return False
-        if not self.var_clave.get():
-            messagebox.showerror("Contraseña", "Escribí la contraseña web.")
-            return False
-        if not self.var_ssid.get():
-            messagebox.showerror("WiFi", "Escribí el nombre de tu WiFi.")
-            return False
-        try:
-            armar_pines(self.cfg["pines"])
-        except ValueError as ex:
-            messagebox.showerror("Pines", str(ex))
-            return False
-        carpeta = self.cfg["carpeta"]
-        existen = [n for n in ("Codigo.gs", "Pagina.html", ARCHIVO_INO) if os.path.isfile(os.path.join(carpeta, n))]
-        forzar = False
-        if existen and not directo:
-            r = messagebox.askyesnocancel("Archivos existentes", "En la carpeta ya están:\n" + "\n".join(existen) +
-                                          "\n\n¿Reemplazarlos por archivos nuevos desde cero?\nSí = reemplazar   No = solo completar los que faltan y actualizar los datos")
-            if r is None:
-                return False
-            forzar = r
-        try:
-            creados = asegurar_archivos(carpeta, forzar)
-            self.escribir("🆕 Creados: " + (", ".join(creados) if creados else "ninguno (ya existían)"))
-            self.escribir_ino()
-            self.aplicar_gs(carpeta)
-        except Exception as e:
-            messagebox.showerror("Error", str(e))
-            return False
-        self.escribir(f"✅ Listo en {carpeta}: .ino, .gs y .html con tus datos ({resumen_pines(self.cfg['pines'])}).")
-        self.marcar("archivos", self.firma("arch"))
-        self.set_estado("✅ Archivos creados. Ahora ⬆️ cargá al ESP32 y 🚀 subí al script.")
-        return True
-
     def aplicar_gs(self, carpeta):
         """Pone contraseña y nombres de salidas/entradas en Codigo.gs (y Codigo_gs.txt si existe)."""
         for nombre in ("Codigo.gs", "Codigo_gs.txt"):
@@ -6639,7 +6696,7 @@ class App:
         """Instala arduino-cli, el soporte ESP32 y las librerias. Corre dentro del hilo de trabajo. True si quedo listo."""
         cli = self.obtener_cli()
         if not cli:
-            self.set_estado("❌ No se pudo conseguir arduino-cli (ver registro)")
+            self.set_estado("❌ No se pudo conseguir arduino-cli (ver detalles)")
             return False
         R = self._rangos
         _, txt = self.ejecutar(f'"{cli}" core list --format json', mostrar=False, timeout=60)
@@ -6663,7 +6720,7 @@ class App:
             self.fase(*R["core"], "paquetes", total=22)
             cod, _ = self.ejecutar(f'"{cli}" core install esp32:esp32@{NUCLEO_PROBADO} --additional-urls {URL_ESP32}')
             if cod != 0:
-                self.set_estado("❌ Falló la instalación del soporte ESP32 (ver registro)")
+                self.set_estado("❌ Falló la instalación del soporte ESP32 (ver detalles)")
                 return False
             self.fase_fin()
         self.fase(*R["lib"], "tiempo", T=6)
@@ -6691,17 +6748,17 @@ class App:
         return True
 
     def cargar_esp32(self, directo=False, sin_preguntas=False, al_fin=None):
-        """directo=True: lo usa «Renombrar»; no hace preguntas intermedias. Devuelve True si arrancó la tarea."""
+        """directo=True: placa que ya se usaba (volver a grabarla o cambiarle el nombre); no hace preguntas intermedias. Devuelve True si arrancó la tarea."""
         if self.ocupado:
             return False
         if getattr(self, "_id_listo", False):
-            self._id_listo = False                  # «Hacer todo» ya decidió la identidad antes de empezar
+            self._id_listo = False                  # «grabar_usb» ya decidió la identidad antes de empezar
         elif not self._decidir_identidad(misma=True if getattr(self, "_renombrando_de", None) else None):
             return False
         self.guardar()
         puerto = self.var_puerto.get().strip()
         if not puerto:
-            messagebox.showerror("Puerto", "Conectá el ESP32 por USB (se detecta solo).\n\nSi la placa ya funciona, no hace falta el cable: usá «☁️ Actualizar TODO por la nube».")
+            messagebox.showerror("Puerto", "Conectá el ESP32 por USB (se detecta solo).\n\nSi la placa ya funciona, no hace falta el cable: usá «☁️ Actualizar».")
             return False
         if not self.clave_valida():
             return False
@@ -6720,6 +6777,7 @@ class App:
             if self.cancelado_nombre:
                 return False
         sig_ino = self.firma("ino")
+        id_env = self._id_nube()
         _conocida, _ficha = self._info_placa()
         vigilar_red = _conocida and _ficha is None   # placa que la nube todavía no conoce
         red_grabada = (self.var_ssid.get(), self.var_wpass.get())
@@ -6739,14 +6797,14 @@ class App:
                     return
                 cli = self.obtener_cli()
                 if not cli:
-                    self.set_estado("❌ No se pudo conseguir arduino-cli (ver registro)")
+                    self.set_estado("❌ No se pudo conseguir arduino-cli (ver detalles)")
                     return
                 try:
                     self.escribir_ino()
                     self.escribir(f"✅ {ARCHIVO_INO} actualizado")
                 except Exception as e:
                     self.escribir(f"ERROR: {e}")
-                    self.set_estado("❌ No se pudo preparar el .ino (ver registro)")
+                    self.set_estado("❌ No se pudo preparar el .ino (ver detalles)")
                     return
                 # Arduino exige que la carpeta se llame igual que el .ino: se arma una temporal con ese nombre
                 # La carpeta de compilacion es SIEMPRE la misma: asi Arduino reutiliza lo ya compilado y
@@ -6772,7 +6830,8 @@ class App:
                             self.set_estado("🔨 Compilando de nuevo...")
                             cod, _ = self.ejecutar(f'"{cli}" compile --fqbn {FQBN} --build-path "{obj}" "{sk}"', latido="Compilando")
                 if cod != 0:
-                    self.set_estado("❌ Falló la compilación (ver registro). Si falta una librería, tocá ↺ Reactivar pasos y repetí el ⑤.")
+                    self.set_estado("❌ Falló la compilación (ver detalles). Volvé a intentar: se revisan las librerías de nuevo.")
+                    self.ui(lambda: self.marcar("arduino", False))
                     return
                 self.fase_fin()
                 self.escribir("✅ Compilación terminada.")
@@ -6792,12 +6851,12 @@ class App:
                         self.set_estado("⬆️ Reintentando la grabación (sin volver a compilar)...")
                         continue
                     self.escribir("Si dice 'Connecting......' y falla: mantené apretado el botón BOOT del ESP32 mientras graba, y revisá que el cable USB sea de datos.")
-                    self.set_estado("❌ Falló la grabación (ver registro)")
+                    self.set_estado("❌ Falló la grabación (ver detalles)")
                     return
                 self.fase_fin()
                 exito = True
-                self.set_estado("✅ ESP32 grabado. Tocá 🚀 Subir y publicar si cambiaste pines o contraseña.")
-                self.ui(lambda: self.marcar("cargado", sig_ino))
+                self.set_estado("✅ ESP32 grabado. De ahora en más se actualiza por la nube.")
+                self.ui(lambda: self._marcar_enviado(id_env, sig_ino))
                 self.ui(lambda: self.subir_perfil("placa grabada"))
                 self.escribir("✅ Listo: el ESP32 ya tiene el programa nuevo.")
                 if vigilar_red:
@@ -6807,7 +6866,7 @@ class App:
                     self.ui(self._fin_renombrar)
             except Exception:
                 self.escribir("❌ Error inesperado:\n" + traceback.format_exc())
-                self.set_estado("❌ Error inesperado (ver registro)")
+                self.set_estado("❌ Error inesperado (ver detalles)")
             finally:
                 self.modo_pct(False, final=exito)
                 if not exito and getattr(self, "_renombrando_de", None):
@@ -6819,266 +6878,315 @@ class App:
         threading.Thread(target=tarea, daemon=True).start()
         return True
 
-    # ---------- un solo boton: ③ archivos, ④ subir y publicar, ⑤ compilar y grabar ----------
-    def hacer_todo(self):
-        """Hace en orden los pasos 3, 4 y 5 que todavia falten; si algo falla, se detiene."""
+    # ---------- las tres acciones de Inicio: actualizar por la nube, grabar por USB y agregar una placa ----------
+    def _listo_para_trabajar(self):
         if self.ocupado:
-            return
+            return False
         if not (self.req_ok and self.login_ok):
-            messagebox.showwarning("Hacer todo", "Primero hacé el paso ① (instalar lo que falta) y el ② (conectar con Google).")
-            return
+            messagebox.showwarning("Falta un paso", "Primero completá la solapa «⚙️ Google y proyecto»: ① instalar lo que falta y ② conectar con Google.")
+            return False
         self.guardar()
-        carpeta = self.var_carpeta.get().strip()
+        if not self.clave_valida():
+            return False
+        if not self.var_ssid.get():
+            messagebox.showerror("WiFi", "Escribí el nombre de tu WiFi en la solapa «📶 WiFi y contraseñas».")
+            return False
+        return True
 
-        def hecho(n):
-            h = self.cfg.get("hechos") or {}
-            if n == 3:
-                return (all(os.path.isfile(os.path.join(carpeta, x)) for x in ("Codigo.gs", "Pagina.html", ARCHIVO_INO))
-                        and h.get("archivos") == self.firma("arch"))
-            if n == 4:
-                return h.get("subido") == self.firma("gs")
-            return h.get("cargado") == self.firma("ino")
-        nombres = {3: "③ crear/actualizar los archivos", 4: "④ subir y publicar el script en Google",
-                   5: "⑤ compilar y grabar el ESP32 (por cable USB)"}
-        forzar = all(hecho(n) for n in (3, 4, 5))
-        if forzar:
-            if not messagebox.askyesno("Hacer todo", "Todo está al día (no cambió nada desde la última vez).\n\n¿Repetir igual los 3 pasos?"):
-                return
-            lista = [3, 4, 5]
-        else:
-            lista = [n for n in (3, 4, 5) if not hecho(n)]
-            if not messagebox.askyesno("Hacer todo", "Se van a hacer, en orden y sin más preguntas:\n\n" +
-                                       "\n".join(nombres[n] for n in lista) + "\n\nSi un paso falla, se detiene.\n¿Empezamos?"):
-                return
+    def _clave_cambiada_ok(self):
+        """La contraseña web también va dentro de las placas: si cambió, las que ya andan quedan afuera hasta grabarlas."""
+        h = self.cfg.get("hechos") or {}
+        ahora = hashlib.sha1(self.var_clave.get().encode("utf-8")).hexdigest()
+        if h.get("clave_subida") in (None, ahora):
+            return True
+        return messagebox.askyesno(
+            "Cambió la contraseña web",
+            "La contraseña web de la solapa «📶 WiFi y contraseñas» no es la que se subió la última vez.\n\n"
+            "Las placas que ya funcionan tienen grabada la anterior: al subir la nueva dejan de conectarse con Google "
+            "hasta que las grabes de nuevo por USB.\n\n"
+            "(Para cambiar solo la clave con la que entrás desde el celular, hacelo desde la misma página.)\n\n¿Seguir igual?")
 
-        por_nube = False
-        # Sin ESP32 a mano (sin cable) se puede igual subir la página y el script a Google
-        if 5 in lista and not self.var_puerto.get().strip():
-            rta = messagebox.askyesnocancel(
-                "Hacer todo",
-                "No hay ningún ESP32 conectado por cable.\n\n"
-                "• Sí: hago la página y el script (③ y ④) y además actualizo el ESP32 POR LA NUBE (compilo, publico y le doy la orden; "
-                "sin cable ni botón BOOT).\n"
-                "• No: hago solo la página y el script (③ y ④); el ESP32 no se toca.\n"
-                "• Cancelar: no hago nada.\n\n"
-                "La actualización por la nube necesita que la placa esté en línea y que ya tenga grabada una vez la versión con esa función "
-                "(por cable); si no, queda publicado y te aviso.",
-                parent=self.v)
-            if rta is None:
-                return
-            por_nube = bool(rta)
-            lista = [n for n in lista if n != 5]
-            if not lista and not por_nube:
-                return
-
-        self._id_listo = False
-        if 5 in lista:
-            if not self._decidir_identidad():
-                return
-            self._id_listo = True
+    def _enviar_pagina(self, al_fin):
+        """Sube la página y el script a Google; no toca la placa."""
+        clave = hashlib.sha1(self.var_clave.get().encode("utf-8")).hexdigest()
 
         def fin(ok):
             if ok:
-                self.escribir("🎉 Listo: todo hecho." if (5 in lista or por_nube) else "🎉 Listo: página y script actualizados (el ESP32 no se tocó).")
-                self.set_estado("🎉 Todo listo")
+                self.marcar("clave_subida", clave)
             else:
-                self.escribir("⛔ Se detuvo en el paso ⑤ (ver registro).")
-
-        def paso5():
-            if por_nube:
-                self.escribir("▶ Paso ⑤ (por la nube): compilar, publicar el firmware y avisarle a la placa...")
-                if not self.publicar_firmware(directo=True, ordenar=True, al_fin=fin):
-                    self.escribir("⛔ Se detuvo en el paso ⑤ (no se pudo publicar el firmware).")
-            elif 5 in lista:
-                self.escribir("▶ Paso ⑤: compilar y grabar el ESP32...")
-                if not self.cargar_esp32(sin_preguntas=True, al_fin=fin):
-                    self.escribir("⛔ Se detuvo en el paso ⑤.")
-            else:
-                fin(True)
-
-        def tras4(ok):
-            if ok:
-                paso5()
-            else:
-                self.escribir("⛔ Se detuvo en el paso ④ (ver registro).")
-
-        def paso4():
-            if 4 in lista:
-                self.escribir("▶ Paso ④: subir y publicar el script...")
-                if not self.subir(directo=True, al_fin=tras4):
-                    self.escribir("⛔ Se detuvo en el paso ④.")
-            else:
-                paso5()
-
-        if 3 in lista:
-            self.escribir("▶ Paso ③: archivos...")
-            if not self.crear_todo(directo=True):
-                self.escribir("⛔ Se detuvo en el paso ③.")
-                return
-        paso4()
-
-    def todo_nube(self):
-        """Actualiza TODO por la nube, sin cable ni WiFi local: ③ archivos, ④ sube y publica la pagina y el script,
-        y ⑤ compila el firmware, lo publica en Drive y le da la orden a la placa (que lo baja sola)."""
-        if self.ocupado:
-            return
-        if not (self.req_ok and self.login_ok):
-            messagebox.showwarning("Todo por la nube", "Primero hacé el paso ① (instalar lo que falta) y el ② (conectar con Google).")
-            return
-        if not messagebox.askyesno(
-                "Todo por la nube",
-                "Se va a hacer, todo por internet (la PC y el ESP32 no necesitan estar en la misma red ni conectados por cable):\n\n"
-                "③ crear/actualizar los archivos\n"
-                "④ subir y publicar la página y el script en Google\n"
-                "⑤ compilar el firmware, publicarlo y darle la orden al ESP32 (baja la versión nueva solo, 1 a 3 minutos, y se reinicia)\n\n"
-                "La placa tiene que estar en línea y tener ya grabada una vez la versión con actualización por la nube.\n¿Empezamos?"):
-            return
-        self.guardar()
-
-        def fin(ok):
-            if ok:
-                self.escribir("🎉 Listo: página, script y firmware enviados por la nube.")
-                self.set_estado("🎉 Todo enviado por la nube")
-            else:
-                self.escribir("⛔ Se detuvo al publicar el firmware (ver registro).")
-
-        def tras4(ok):
-            if not ok:
-                self.escribir("⛔ Se detuvo en el paso ④ (ver registro).")
-                return
-            self.escribir("▶ Paso ⑤ (por la nube): compilar, publicar el firmware y avisarle a la placa...")
-            if not self.publicar_firmware(directo=True, ordenar=True, al_fin=fin):
-                self.escribir("⛔ Se detuvo en el paso ⑤ (no se pudo publicar el firmware).")
-
-        self.escribir("▶ Paso ③: archivos...")
-        if not self.crear_todo(directo=True):
-            self.escribir("⛔ Se detuvo en el paso ③.")
-            return
-        self.escribir("▶ Paso ④: subir y publicar el script...")
-        if not self.subir(directo=True, al_fin=tras4):
-            self.escribir("⛔ Se detuvo en el paso ④.")
-
-    def solo_nube(self):
-        """Regenera la pagina y el script y los sube a Google (pasos 3 y 4). Nunca compila ni graba el ESP32,
-        ni por cable ni por WiFi: la placa no se toca."""
-        if self.ocupado:
-            return
-        if not (self.req_ok and self.login_ok):
-            messagebox.showwarning("Solo página", "Primero hacé el paso ① (instalar lo que falta) y el ② (conectar con Google).")
-            return
-        if not messagebox.askyesno(
-                "Solo página",
-                "Se va a:\n\n③ crear/actualizar los archivos\n④ subir y publicar la página y el script en Google\n\n"
-                "El ESP32 NO se toca (no se compila ni se graba, ni por cable ni por WiFi).\n¿Empezamos?"):
-            return
-        self.guardar()
-
-        def fin(ok):
-            if ok:
-                self.escribir("🎉 Listo: página y script actualizados (el ESP32 no se tocó).")
-                self.set_estado("🎉 Página actualizada")
-            else:
-                self.escribir("⛔ Se detuvo en el paso ④ (ver registro).")
-        self.escribir("▶ Paso ③: archivos...")
-        if not self.crear_todo(directo=True):
-            self.escribir("⛔ Se detuvo en el paso ③.")
-            return
-        self.escribir("▶ Paso ④: subir y publicar el script...")
+                self.escribir("⛔ Se detuvo al subir la página (ver detalles).")
+            al_fin(ok)
+        self.escribir("▶ Subiendo la página a Google...")
         if not self.subir(directo=True, al_fin=fin):
-            self.escribir("⛔ Se detuvo en el paso ④.")
+            self.escribir("⛔ Se detuvo: no se pudo subir la página.")
+            al_fin(False)
 
-    # ---------- renombrar un ESP32 (todo automatico) ----------
-    def renombrar(self):
-        """Pide el nombre nuevo y hace todo solo: cambia «Red AP», genera el .ino, compila y graba por USB."""
-        if self.ocupado:
+    def actualizar(self):
+        """Un solo botón: compara con lo último que se mandó y envía por la nube solo lo que cambió."""
+        if not self._listo_para_trabajar():
             return
-        from tkinter import simpledialog
-        if not self.var_puerto.get().strip():
-            messagebox.showerror("Renombrar", "Conectá el ESP32 por USB (se detecta solo).\n\nSi la placa está en línea, no hace falta el cable: usá «✏️ Cambiarle el nombre».")
+        n = self._nombre_ap()
+        pagina, programa = self._pendiente()
+        sin_nube = self._sin_nube()
+        if sin_nube:
+            programa = False                       # esa placa todavía no sabe actualizarse sola: va por USB
+        nota = f"\n\n«{n}» todavía no se actualiza por la nube: su programa se graba por USB." if sin_nube else ""
+        if not pagina and not programa:
+            que = "la página" if sin_nube else f"la página y el programa de «{n}»"
+            if not messagebox.askyesno("Actualizar", f"No hay cambios para enviar.{nota}\n\n¿Mandar igual todo de nuevo ({que})?"):
+                return
+            pagina, programa = True, not sin_nube
+        else:
+            que = [x for x, si in (("• la página del celular", pagina),
+                                   (f"• el programa de «{n}» (se reinicia sola en 1 a 3 minutos)", programa)) if si]
+            if not messagebox.askyesno("Actualizar", "Se va a enviar por internet lo que cambió:\n\n" + "\n".join(que) + nota + "\n\n¿Empezamos?"):
+                return
+        if pagina and not self._clave_cambiada_ok():
             return
-        actual = self._nombre_ap()
-        donde = f"por cable USB ({self.var_puerto.get().strip()})"
-        nuevo = simpledialog.askstring(
-            "✏️ Renombrar ESP32",
-            f"ESP32 actual: «{actual}»  ·  se graba {donde}\n\n"
-            f"Escribí el nombre NUEVO (letras, números, - o _; sin espacios; hasta 24).\n"
-            f"Al aceptar se hace todo solo: cambia el nombre, compila y graba.",
-            parent=self.v, initialvalue=actual)
-        if nuevo is None:
-            return
-        nuevo = nuevo.strip()
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,24}", nuevo):
-            messagebox.showerror("Renombrar", "El nombre solo puede tener letras sin tilde, números, guion (-) o guion bajo (_), sin espacios, hasta 24 caracteres.")
-            return
-        if nuevo == actual:
-            messagebox.showinfo("Renombrar", f"Ya se llama «{nuevo}». No hay nada que cambiar.")
-            return
-        self.set_estado("🔎 Comprobando que el nombre no esté usado en la red...")
-        self.v.update_idletasks()
-        try:
-            usados = [n for n, _ in buscar_esp32_ota(2.5)]
-        except Exception:
-            usados = []
-        self.set_estado("Listo.")
-        if nuevo.lower() in {u.lower() for u in usados}:
-            messagebox.showerror("Renombrar", f"Ya hay un ESP32 llamado «{nuevo}» en la red.\nElegí otro nombre.")
-            return
-        self._renombrando_de = actual
-        self.escribir(f"✏️ Renombrando «{actual}» → «{nuevo}»...")
-        self.var_apssid.set(nuevo)
-        if not self.cargar_esp32(directo=True):
-            self._deshacer_renombrar()
 
-    def renombrar_nube(self):
-        """Cambia el NOMBRE (etiqueta) de una placa que ya se actualiza por la nube, sin cable. El identificador no cambia:
-        conserva su configuración. Compila con el nombre nuevo, lo publica y la placa se actualiza sola."""
-        if self.ocupado:
-            return
-        from tkinter import simpledialog
-        conocida, ficha = self._info_placa()
-        viejo = self._nombre_ap()
-        if not (conocida and ficha and ficha.get("on") and ficha.get("fv") is not None):
-            messagebox.showerror("Renombrar", "Elegí en «Placa» una placa que esté en línea y ya se actualice por la nube.")
-            return
-        nuevo = simpledialog.askstring(
-            "✏️ Renombrar placa",
-            f"Placa actual: «{viejo}»\n\nEscribí el nombre NUEVO (letras sin tilde, números, - o _; sin espacios; hasta 24).\n"
-            "Al aceptar se compila, se publica y la placa se actualiza sola por la nube (1 a 3 minutos).\n"
-            "Es la misma placa: mantiene su identificador, sus pines, sensores, reglas y configuración.",
-            parent=self.v, initialvalue=viejo)
-        if nuevo is None:
-            return
-        nuevo = nuevo.strip()
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,24}", nuevo):
-            messagebox.showerror("Renombrar", "El nombre solo puede tener letras sin tilde, números, guion (-) o guion bajo (_), sin espacios, hasta 24 caracteres.")
-            return
-        if nuevo == viejo:
-            messagebox.showinfo("Renombrar", f"Ya se llama «{nuevo}». No hay nada que cambiar.")
-            return
+        def fin(ok):
+            if ok:
+                self.escribir("🎉 Listo: " + ("todo enviado por la nube." if programa else "página actualizada (la placa no se tocó)."))
+                if not programa:
+                    self.set_estado("🎉 Página actualizada")
+            else:
+                self.escribir("⛔ Se detuvo antes de terminar (ver detalles).")
+
+        def mandar_programa(ok=True):
+            if not ok:
+                return
+            if not programa:
+                fin(True)
+                return
+            self.escribir(f"▶ Compilando y mandando el programa a «{n}»...")
+            if not self.publicar_firmware(al_fin=fin):
+                self.escribir("⛔ Se detuvo: no se pudo mandar el programa a la placa.")
+        if pagina:
+            self._enviar_pagina(mandar_programa)
+        else:
+            mandar_programa()
+
+    def grabar_usb(self, confirmar=True):
+        """Graba por cable la placa elegida: la primera vez, o para rescatar una que ya se usaba (mismo identificador)."""
+        if not self._listo_para_trabajar():
+            return False
+        n, puerto = self._nombre_ap(), self.var_puerto.get().strip()
+        if not puerto:
+            messagebox.showerror("Puerto", "Conectá el ESP32 por USB (se detecta solo).")
+            return False
+        if not self.var_script.get().strip() or not self.var_deploy.get().strip():
+            messagebox.showerror("Falta el script", "Todavía no hay una página publicada: creá tu script en la solapa «⚙️ Google y proyecto».")
+            return False
+        nueva = self._es_nueva()
+        pagina = self._pendiente()[0]
+        if confirmar:
+            aviso = (f"Se va a grabar «{n}» por primera vez en la placa conectada en {puerto}." if nueva else
+                     f"Se va a grabar de nuevo «{n}» en la placa conectada en {puerto}.\n\n"
+                     f"⚠️ Fijate que la placa enchufada sea «{n}»: si es otra, va a quedar con su nombre y su configuración.\n"
+                     f"Para una placa que nunca usaste, tocá «➕ Agregar placa nueva».")
+            if not messagebox.askyesno("Grabar por USB", aviso + ("\n\nAntes se sube la página, que también cambió." if pagina else "") + "\n\n¿Empezamos?"):
+                return False
+        if pagina and not self._clave_cambiada_ok():
+            return False
+        if not self._decidir_identidad(misma=True):
+            return False
+
+        def grabar(ok=True):
+            if not ok:
+                return
+            self.escribir(f"▶ Compilando y grabando «{n}» por USB...")
+            self._id_listo = True
+            if not self.cargar_esp32(directo=not nueva, sin_preguntas=True):
+                self._id_listo = False
+                self.escribir("⛔ Se detuvo: no se grabó la placa.")
+        if pagina:
+            self._enviar_pagina(grabar)
+        else:
+            grabar()
+        return True
+
+    # ---------- nombres ----------
+    def _nombre_libre(self, nombre, propio=None):
+        """Devuelve el motivo por el que ese nombre no sirve, o '' si está bien."""
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,24}", nombre):
+            return "El nombre solo puede tener letras sin tilde, números, guion (-) o guion bajo (_), sin espacios, hasta 24 caracteres."
+        for it in self._lista_nube or []:
+            if str(it.get("n")) != propio and str(it.get("nom") or it.get("n")).lower() == nombre.lower():
+                return f"Ya tenés una placa llamada «{nombre}». Elegí otro nombre."
+        for k, v in (self.cfg.get("perfiles") or {}).items():
+            if k != propio and v.get("borrador") and str(v.get("nombre")).lower() == nombre.lower():
+                return f"Ya agregaste una placa llamada «{nombre}». Elegila en la lista «Placa» o usá otro nombre."
+        return ""
+
+    def _poner_nombre(self, nombre):
         self._ign_trace = True
         try:
-            self.var_apssid.set(nuevo)
+            self.var_apssid.set(nombre)
         finally:
             self._ign_trace = False
         self.guardar()
-        self.escribir(f"✏️ Renombrando «{viejo}» → «{nuevo}» por la nube (mismo identificador)...")
+        self.lbl_pines.config(text=self._texto_pines())
+
+    def cambiar_nombre(self):
+        """Un solo lugar para cambiar el nombre: por la nube si la placa está en línea; si no, por el cable USB."""
+        if self.ocupado:
+            return
+        from tkinter import simpledialog
+        viejo = self._nombre_ap()
+        conocida, ficha = self._info_placa()
+        nueva = self._es_nueva() and (conocida or not self.var_deploy.get().strip())
+        nube = bool(ficha and ficha.get("on") and ficha.get("fv") is not None)
+        puerto = self.var_puerto.get().strip()
+        if not nueva:
+            if not self._listo_para_trabajar():
+                return
+            if not nube and not puerto:
+                messagebox.showerror("Cambiar nombre", f"«{viejo}» no está en línea.\n\nEsperá a que se conecte (🟢 en la lista «Placa») o conectala por USB, y probá de nuevo.")
+                return
+        como = ("Todavía no se grabó: el nombre se usa cuando la grabes." if nueva else
+                "Se manda por la nube y la placa se reinicia sola (1 a 3 minutos)." if nube else
+                f"No está en línea: se graba por cable USB ({puerto}).\n⚠️ Fijate que la placa enchufada sea «{viejo}».")
+        nuevo = simpledialog.askstring(
+            "✏️ Cambiar nombre",
+            f"Placa: «{viejo}»\n\n{como}\nEs la misma placa: mantiene su configuración.\n\n"
+            "Nombre NUEVO (letras sin tilde, números, - o _; sin espacios):", parent=self.v, initialvalue=viejo)
+        if nuevo is None or nuevo.strip() == viejo:
+            return
+        nuevo = nuevo.strip()
+        mal = self._nombre_libre(nuevo, self._id_nube())
+        if mal:
+            messagebox.showerror("Cambiar nombre", mal)
+            return
+        if nueva:
+            self._poner_nombre(nuevo)
+            self._listar_placas()
+            self.var_nube.set(self._etiqueta_nueva())
+            return
+        if not nube:
+            self._renombrando_de = viejo
+            self.escribir(f"✏️ Renombrando «{viejo}» → «{nuevo}» por USB...")
+            self._poner_nombre(nuevo)
+            if not self.cargar_esp32(directo=True):
+                self._deshacer_renombrar()
+            return
+        pagina = self._pendiente()[0]
+        if pagina and not self._clave_cambiada_ok():
+            return
+        self._poner_nombre(nuevo)
+        self.escribir(f"✏️ Renombrando «{viejo}» → «{nuevo}» por la nube...")
 
         def fin(ok):
             if ok:
-                self.var_nube.set("")
                 self.escribir(f"✅ Enviado: la placa se reinicia en 1 a 3 minutos y aparece como «{nuevo}», con la misma configuración.")
                 for ms in (60000, 120000, 180000):
                     self.v.after(ms, lambda: self.buscar_nube(silencioso=True))
             else:
-                self._ign_trace = True
-                try:
-                    self.var_apssid.set(viejo)
-                finally:
-                    self._ign_trace = False
-                self.guardar()
+                self._poner_nombre(viejo)
                 self.escribir(f"↩️ No se pudo renombrar: la placa sigue llamándose «{viejo}».")
-        if not self.publicar_firmware(directo=True, ordenar=True, al_fin=fin):
-            fin(False)
+
+        def mandar(ok=True):
+            if not ok or not self.publicar_firmware(al_fin=fin):
+                fin(False)
+        if pagina:
+            self._enviar_pagina(mandar)
+        else:
+            mandar()
+
+    # ---------- placa nueva ----------
+    def _nombre_sugerido(self):
+        usados = {str(it.get("nom") or it.get("n")).lower() for it in self._lista_nube or []}
+        usados |= {str(v.get("nombre") or k).lower() for k, v in (self.cfg.get("perfiles") or {}).items()}
+        i = 1
+        while f"reles{i}" in usados:
+            i += 1
+        return f"Reles{i}"
+
+    def agregar_placa(self):
+        """Ventana para una placa que nunca se usó: nombre, tipo y con qué configuración empieza."""
+        if self.ocupado:
+            return
+        actual = self._nombre_ap()
+        BG = "#f8f9fa"
+        w = tk.Toplevel(self.v)
+        w.withdraw()
+        w.title("➕ Agregar placa nueva")
+        w.configure(bg=BG)
+        w.resizable(False, False)
+        w.transient(self.v)
+        tk.Label(w, text="Conectá la placa nueva a la PC con el cable USB", font=("Segoe UI", 11, "bold"), bg=BG,
+                 fg="#2c3e50").grid(row=0, column=0, columnspan=3, sticky="w", padx=14, pady=(12, 6))
+        v_nom = tk.StringVar(value=self._nombre_sugerido())
+        tipo0 = self.cfg.get("placa") if self.cfg.get("placa") in PLACAS else PLACA_DEFECTO
+        v_tipo = tk.StringVar(value=tipo0)
+        COPIAR, CERO = f"Igual que «{actual}»", "De fábrica (después elegís los pines)"
+        v_base = tk.StringVar(value=COPIAR)
+        for i, t in enumerate(("Nombre", "Tipo de placa", "Configuración", "Puerto USB", "WiFi"), 1):
+            tk.Label(w, text=t, bg=BG, anchor="w", font=("Segoe UI", 9, "bold")).grid(row=i, column=0, sticky="w", padx=(14, 6), pady=3)
+        ent = tk.Entry(w, textvariable=v_nom, width=26)
+        ent.grid(row=1, column=1, columnspan=2, sticky="w", pady=3)
+        cb_t = ttk.Combobox(w, textvariable=v_tipo, values=list(PLACAS.keys()), state="readonly", width=36)
+        cb_t.grid(row=2, column=1, columnspan=2, sticky="w", padx=(0, 14), pady=3)
+        cb_b = ttk.Combobox(w, textvariable=v_base, values=[COPIAR, CERO], state="readonly", width=36)
+        cb_b.grid(row=3, column=1, columnspan=2, sticky="w", padx=(0, 14), pady=3)
+        cb_p = ttk.Combobox(w, textvariable=self.var_puerto, width=10, postcommand=lambda: cb_p.config(values=self.cb_puerto.cget("values")))
+        cb_p.grid(row=4, column=1, sticky="w", pady=3)
+        tk.Label(w, text=(f"«{self.var_ssid.get()}»" if self.var_ssid.get() else "⚠️ falta") + "  (se cambia en la solapa 📶)", bg=BG,
+                 fg="#7f8c8d").grid(row=5, column=1, columnspan=2, sticky="w", pady=3)
+
+        def al_tipo(*_):
+            # los pines de un tipo de placa no sirven para otro
+            igual = v_tipo.get() == tipo0
+            cb_b.config(values=[COPIAR, CERO] if igual else [CERO])
+            if not igual:
+                v_base.set(CERO)
+        cb_t.bind("<<ComboboxSelected>>", al_tipo)
+        fb = tk.Frame(w, bg=BG); fb.grid(row=6, column=0, columnspan=3, pady=(10, 14))
+
+        def crear(despues):
+            nom = v_nom.get().strip()
+            mal = self._nombre_libre(nom)
+            if mal:
+                messagebox.showerror("Nombre", mal, parent=w)
+                return
+            if despues == self._grabar_recien_creada and not self.var_puerto.get().strip():
+                messagebox.showerror("Puerto", "No veo ninguna placa conectada por USB. Enchufala y probá de nuevo.", parent=w)
+                return
+            self._crear_placa(nom, v_tipo.get(), v_base.get() == COPIAR)
+            w.destroy()
+            despues()
+        tk.Button(fb, text="⚡ Grabar ahora", command=lambda: crear(self._grabar_recien_creada), bg="#e67e22", fg="white",
+                  font=("Segoe UI", 10, "bold")).pack(side="left", padx=4)
+        tk.Button(fb, text="🔌 Elegir los pines primero", command=lambda: crear(self.abrir_pines), bg="#16a085", fg="white",
+                  font=("Segoe UI", 9, "bold")).pack(side="left", padx=4, fill="y")
+        tk.Button(fb, text="Cancelar", command=w.destroy).pack(side="left", padx=4, fill="y")
+        self._centrar_sobre(w, self.v)
+        w.grab_set()
+        ent.focus_set()
+        ent.select_range(0, "end")
+
+    def _grabar_recien_creada(self):
+        self.grabar_usb(confirmar=False)
+
+    def _crear_placa(self, nombre, tipo, copiar):
+        """Crea en esta PC la configuración de una placa nueva, con identificador propio, y la deja elegida. No graba nada."""
+        self.guardar()                               # la placa que estaba elegida queda guardada como estaba
+        perf = self.cfg.setdefault("perfiles", {})
+        nid = self._id_aleatorio()
+        while nid in perf:
+            nid = self._id_aleatorio()
+        pr = json.loads(json.dumps(perf[self._id_nube()]))
+        if not copiar:
+            usar_placa(tipo)
+            pr.update(pines=pines_defecto(), rele_bajo="ALTO", sensores=[], reglas=[], codigo_extra={}, heladera={})
+        pr.update(nombre=nombre, placa=tipo, grabada=False, borrador=True)
+        perf[nid] = pr
+        self._activar_placa(nid, nombre)
+        self._aplicar_perfil(nid, pr, aviso=False)
+        self.guardar()
+        self._listar_placas()
+        self.var_nube.set(self._etiqueta_nueva())
+        self.refrescar_botones()
+        self.escribir(f"🆕 Placa «{nombre}» creada. Falta grabarla por USB.")
 
     def _fin_renombrar(self):
         viejo = getattr(self, "_renombrando_de", None)
@@ -7112,7 +7220,7 @@ class App:
                     "La placa no entró en modo de grabación",
                     "El ESP32 no entró en modo de grabación.\n\n"
                     "1) Tocá Reintentar.\n"
-                    "2) Cuando aparezcan los puntitos verdes en el registro, apretá y mantené el botón BOOT del ESP32.\n"
+                    "2) Cuando aparezcan los puntitos verdes en el cuadro negro, apretá y mantené el botón BOOT del ESP32.\n"
                     "3) Si hace falta, tocá una vez EN (reset) sin soltar BOOT.\n"
                     "4) Soltá BOOT cuando empiece a grabar.\n\n"
                     "No se vuelve a compilar: va directo a grabar.", parent=self.v)
@@ -7121,33 +7229,6 @@ class App:
         self.ui(f)
         listo.wait()
         return res[0]
-
-    def crear_ino(self):
-        if self.ocupado:
-            return
-        self.guardar()
-        if not self.clave_valida():
-            return
-        if not self.var_ssid.get():
-            messagebox.showerror("WiFi", "Escribí el nombre de tu WiFi.")
-            return
-        carpeta = self.cfg["carpeta"]
-        ruta = os.path.join(carpeta, ARCHIVO_INO)
-        self._plantillas(carpeta)
-        if not messagebox.askyesno("Crear .ino", f"Se van a poner en {ARCHIVO_INO} la contraseña, el WiFi, el AP, el enlace del script y los pines elegidos.\n({resumen_pines(self.cfg['pines'])})\n¿Seguimos?"):
-            return
-        try:
-            self.escribir_ino()
-        except Exception as e:
-            messagebox.showerror("Error", str(e))
-            return
-        self.escribir(f"✅ {ARCHIVO_INO} actualizado: contraseña, WiFi, AP y pines listos.")
-        self.set_estado("✅ .ino creado. Ahora 🚀 Subir y publicar (para que el script tenga los mismos nombres) y cargá el .ino al ESP32.")
-        if messagebox.askyesno("Listo", "El .ino quedó listo.\nRecordá tocar también 🚀 Subir y publicar para que la página tenga las mismas salidas y entradas.\n¿Abro la carpeta para abrir el .ino con el Arduino IDE?"):
-            try:
-                os.startfile(carpeta)
-            except Exception:
-                pass
 
     def crear_script_nuevo(self):
         """Crea un proyecto NUEVO en script.google.com con el nombre elegido (no toca los que ya tenés)."""
@@ -7194,7 +7275,7 @@ class App:
                         break
                     self.escribir("⚠️ Ese comando no funcionó, pruebo otra forma...")
                 if cod != 0 or not os.path.isfile(ruta_clasp):
-                    self.set_estado("❌ No se pudo crear el proyecto (ver registro). ¿Activaste la API de Apps Script?")
+                    self.set_estado("❌ No se pudo crear el proyecto (ver detalles). ¿Activaste la API de Apps Script?")
                     self.ofrecer_api(ultimo)
                     resumen = "\n".join((ultimo or "").strip().splitlines()[-6:])
                     if "Apps Script API" not in (ultimo or ""):
@@ -7209,7 +7290,7 @@ class App:
                 self.set_estado("⬆️ Subiendo archivos al proyecto nuevo...")
                 cod, _ = self.ejecutar("clasp push --force", cwd=tmp)
                 if cod != 0:
-                    self.set_estado("❌ El proyecto se creó pero falló la subida (ver registro)")
+                    self.set_estado("❌ El proyecto se creó pero falló la subida (ver detalles)")
                     return
                 # Se guarda ya el ID del script nuevo (y se borra el de la implementación vieja, que ya no sirve)
                 def guardar_ids():
@@ -7226,7 +7307,7 @@ class App:
                     ids = re.findall(r"(AKfy[\w-]{20,})", lista or "")
                     m = re.search(r"(AKfy[\w-]{20,})", ids[-1]) if ids else None
                 if not m:
-                    self.set_estado("❌ El script se creó y se subió, pero falló la publicación (ver registro)")
+                    self.set_estado("❌ El script se creó y se subió, pero falló la publicación (ver detalles)")
                     resumen = "\n".join(((txt or "").strip().splitlines())[-6:])
                     self.ui(lambda: messagebox.showerror("Falló la publicación",
                             "El script nuevo se creó y tiene el código, pero Google no lo publicó como aplicación web.\n\nÚltimo mensaje de clasp:\n" + resumen))
@@ -7236,17 +7317,18 @@ class App:
                     self.var_deploy.set(dep)
                     self.guardar()
                     self.cfg.setdefault("hechos", {})["nombre_creado"] = nombre
+                    self.cfg["hechos"]["clave_subida"] = hashlib.sha1(self.var_clave.get().encode("utf-8")).hexdigest()
                     self.marcar("subido", self.firma("gs"))
                 self.ui(f)
                 url = f"https://script.google.com/macros/s/{dep}/exec"
                 self.escribir(f"✅ Script '{nombre}' creado y publicado.")
                 self.escribir("URL: " + url)
                 self.escribir("Abrí esa URL UNA vez en el navegador y aceptá los permisos de Google (primera vez del script nuevo).")
-                self.escribir("Después tocá ⬆️ Crear .ino y cargar al ESP32 (el .ino usa el enlace nuevo).")
-                self.set_estado("✅ Script nuevo listo. Abrí la URL una vez y aceptá permisos; luego cargá el ESP32.")
+                self.escribir("Después tocá «➕ Agregar placa nueva» en 🏠 Inicio (las placas que ya usabas hay que grabarlas una vez por USB: el enlace cambió).")
+                self.set_estado("✅ Script nuevo listo. Abrí la URL una vez y aceptá permisos; después grabá la placa por USB.")
             except Exception as e:
                 self.escribir(f"ERROR: {e}")
-                self.set_estado("❌ Error inesperado (ver registro)")
+                self.set_estado("❌ Error inesperado (ver detalles)")
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)
                 self.set_ocupado(False)
@@ -7306,14 +7388,14 @@ class App:
                 cod, txt_push = self.ejecutar("clasp push --force", cwd=tmp)
                 if cod != 0:
                     self.ofrecer_api(txt_push)
-                    self.set_estado("❌ Falló la subida. ¿Activaste la API de Apps Script? (ver registro)")
+                    self.set_estado("❌ Falló la subida. ¿Activaste la API de Apps Script? (ver detalles)")
                     self.escribir("Si dice 'User has not enabled the Apps Script API', activala en https://script.google.com/home/usersettings")
                     return
 
                 self.set_estado("📢 Publicando versión nueva...")
                 cod, _ = self.ejecutar(f'clasp deploy -i {self.cfg["deployment_id"]} -d "Subido desde el programa"', cwd=tmp)
                 if cod != 0:
-                    self.set_estado("❌ Subido, pero falló la publicación (ver registro)")
+                    self.set_estado("❌ Subido, pero falló la publicación (ver detalles)")
                     return
                 url = f'https://script.google.com/macros/s/{self.cfg["deployment_id"]}/exec'
                 self.escribir("✅ Listo. La URL no cambió: " + url)
@@ -7324,7 +7406,7 @@ class App:
                     self._aviso_drive()
             except Exception as e:
                 self.escribir(f"ERROR: {e}")
-                self.set_estado("❌ Error inesperado (ver registro)")
+                self.set_estado("❌ Error inesperado (ver detalles)")
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)
                 self.set_ocupado(False)
@@ -7416,9 +7498,9 @@ class App:
         except urllib.error.HTTPError as e:
             return e.read().decode("utf-8", "replace")
 
-    def publicar_firmware(self, directo=False, ordenar=None, al_fin=None, nombre_nube=None):
+    def publicar_firmware(self, ordenar=True, al_fin=None, nombre_nube=None):
         """Compila el sketch de la placa elegida y lo sube a tu Drive. Con ordenar=True ademas le da la orden de
-        actualizar a la placa (sin tocar la pagina y sin cable). directo=True: sin preguntas (lo usa «HACER TODO»).
+        actualizar a la placa (sin tocar la pagina y sin cable). Lo usan «Actualizar» y «Cambiar nombre».
         Devuelve True si arranco la tarea."""
         if self.ocupado:
             return False
@@ -7427,10 +7509,10 @@ class App:
             return False
         dep = self.cfg.get("deployment_id", "")
         if not dep:
-            messagebox.showerror("Firmware", "Primero tocá «HACER TODO» (todavía no hay una página publicada).")
+            messagebox.showerror("Firmware", "Todavía no hay una página publicada: creá tu script en la solapa «⚙️ Google y proyecto».")
             return False
         if (self.cfg.get("hechos") or {}).get("subido") != self.firma("gs"):
-            messagebox.showerror("Firmware", "El script de Google está desactualizado: tocá «HACER TODO» primero (sube la versión con la función de actualizar por la nube) y después publicá el firmware.")
+            messagebox.showerror("Firmware", "El script de Google está desactualizado: tocá «☁️ Actualizar» y probá de nuevo.")
             return False
         if not self.var_ssid.get():
             messagebox.showerror("WiFi", "Escribí el nombre de tu WiFi.")
@@ -7443,22 +7525,10 @@ class App:
             messagebox.showerror("Pines", str(ex))
             return False
         nombre = self._nombre_ap()
+        sig_ino = self.firma("ino")
         nombre_up = nombre_nube or self._id_nube()      # identificador único con el que la nube conoce a la placa
         clave = self.var_clave.get()
         primera = not (self.cfg.get("hechos") or {}).get("arduino")
-        if not directo:
-            rta = messagebox.askyesnocancel(
-                "Publicar firmware",
-                f"Se compila el programa de «{nombre}» ({resumen_pines(self.cfg['pines'])}) y se sube a tu Google Drive (carpeta LUMIO_Firmware).\n\n"
-                "¿Querés además que el ESP32 se actualice AHORA, solo, por la nube (sin cable ni botón BOOT)?\n\n"
-                "• Sí: se publica y se le da la orden a la placa. Tarda 1 a 3 minutos y se reinicia sola.\n"
-                "• No: solo se publica. Después, desde la página (solapa «Placa»), tocás «⬆️ Actualizar placa».\n"
-                "• Cancelar: no se hace nada.\n\n"
-                "(La placa tiene que estar en línea y tener ya grabada una vez la versión con actualización por la nube.)")
-            if rta is None:
-                return False
-            ordenar = bool(rta)
-
         def tarea():
             self.set_ocupado(True)
             self.modo_pct(True)
@@ -7470,13 +7540,13 @@ class App:
                     return
                 cli = self.obtener_cli()
                 if not cli:
-                    self.set_estado("❌ No se pudo conseguir arduino-cli (ver registro)")
+                    self.set_estado("❌ No se pudo conseguir arduino-cli (ver detalles)")
                     return
                 try:
                     self.escribir_ino()
                 except Exception as e:
                     self.escribir(f"ERROR: {e}")
-                    self.set_estado("❌ No se pudo preparar el .ino (ver registro)")
+                    self.set_estado("❌ No se pudo preparar el .ino (ver detalles)")
                     return
                 fw_id = self.fw_id
                 base = os.path.join(tempfile.gettempdir(), "luces_esp32_build")
@@ -7489,13 +7559,14 @@ class App:
                 self.fase(*self._rangos["comp"], "tiempo", T=150)
                 cod, _ = self.ejecutar(f'"{cli}" compile --fqbn {FQBN} --build-path "{obj}" "{sk}"', latido="Compilando")
                 if cod != 0:
-                    self.set_estado("❌ Falló la compilación (ver registro)")
+                    self.set_estado("❌ Falló la compilación (ver detalles). Volvé a intentar: se revisan las librerías de nuevo.")
+                    self.ui(lambda: self.marcar("arduino", False))
                     return
                 self.fase_fin()
                 ruta_bin = os.path.join(obj, "luces_esp32_google_lcd.ino.bin")
                 if not os.path.isfile(ruta_bin):
                     self.escribir("❌ No encuentro el archivo compilado (.ino.bin) en " + obj)
-                    self.set_estado("❌ No se generó el firmware (ver registro)")
+                    self.set_estado("❌ No se generó el firmware (ver detalles)")
                     return
                 tam = os.path.getsize(ruta_bin)
                 self.escribir(f"✅ Compilado: {tam / 1048576:.2f} MB (versión {fw_id})")
@@ -7523,7 +7594,7 @@ class App:
                         return
                     exito = True
                     self.ui(lambda: self.marcar("drive_ok", True))
-                    self.ui(lambda: self.marcar("nube", self.firma("ino")))
+                    self.ui(lambda: self._marcar_enviado(nombre_up, sig_ino))
                     self.ui(lambda: self.subir_perfil("firmware publicado"))
                     self.escribir(f"✅ Firmware «{fw_id}» publicado para la placa «{nombre}».")
                     orden = partes[4] if len(partes) >= 5 else ""
@@ -7543,21 +7614,21 @@ class App:
                         self.escribir("👉 Ahora abrí la página, elegí la placa y tocá «⬆️ Actualizar placa». (La placa debe tener ya el programa nuevo, grabado una vez por cable USB.)")
                         self.set_estado("✅ Firmware publicado en la nube")
                 elif "no autorizado" in bajo:
-                    self.escribir("❌ El script rechazó la contraseña. ¿La contraseña web coincide con la que se subió con «HACER TODO»?")
+                    self.escribir("❌ El script rechazó la contraseña. ¿La contraseña web coincide con la que se subió la última vez?")
                     self.set_estado("❌ Contraseña rechazada por el script")
                 elif "dopost" in bajo or "no se encontr" in bajo:
-                    self.escribir("❌ El script de Google es de una versión vieja (no sabe recibir firmware). Tocá «HACER TODO» y reintentá.")
-                    self.set_estado("❌ Falta subir el script nuevo (HACER TODO)")
+                    self.escribir("❌ El script de Google es de una versión vieja (no sabe recibir firmware). Tocá «☁️ Actualizar» y decile que sí a mandar todo de nuevo.")
+                    self.set_estado("❌ Falta subir el script nuevo: tocá «☁️ Actualizar»")
                 elif "<html" in bajo or "autoriz" in bajo or "permission" in bajo or "permiso" in bajo:
                     self.escribir("❌ Google pide autorización para usar Drive (se da una sola vez).")
                     self.set_estado("❌ Falta dar permiso a Drive (una sola vez)")
                     self._aviso_drive("Google no dejó guardar el archivo.")
                 else:
                     self.escribir("❌ Respuesta del script: " + txt.strip()[:400])
-                    self.set_estado("❌ El script no pudo guardar el firmware (ver registro)")
+                    self.set_estado("❌ El script no pudo guardar el firmware (ver detalles)")
             except Exception:
                 self.escribir("❌ Error inesperado:\n" + traceback.format_exc())
-                self.set_estado("❌ Error inesperado (ver registro)")
+                self.set_estado("❌ Error inesperado (ver detalles)")
             finally:
                 self.modo_pct(False, final=exito)
                 self.set_ocupado(False)
@@ -7894,7 +7965,7 @@ K+nkLdHnkNeRr+/nJycpggFz5JXZaUzbjixjNqoxCTlU/xf0CPTk
     "Pagina.html": """
 eNrUvWuP3Fh2IPi9fgXF6m4FW5GhiMinIpUpZ6lUXdrWy5KqesZZ6QIjgpFJiUGGSEZkpjIFeD7MwNg11rt2z+7Y6IG3gF3PGt4G
 xmhgdjD9wUDpn9QfGP+EPa/7IhmRqepqw1vdiiQv7/Pcc889r3vu3RufPr3/8l8/e+CdlNNk/6O7N9bWvGePDp68fPjo0cHXj794
-9PKht9jc9tbW4CPm8ZIwPd7zo8LHhCgcw59hWEReGebHUbnnf11mM/w2jcrQG52EeYGp83KytqOT03Aa7fmLODqdZXnpe6MsLaMU
+9PKht9jc8dbW4CPm8ZIwPd7zo8LHhCgcw59hWEReGebHUbnnf11mM/w2jcrQG52EeYGp83KytqOT03Aa7fmLODqdZXnpe6MsLaMU
 sp3G4/Jkbxwt4lG0Ri9tL07jMg6TtWIUJtFeDyspyvMk2v/I8wZ5lpUXa2vD497g4+52d9jb2sW3/uDjXrc3Wt+Bt1GYjwf58TBs
 9Tc32+pfp7sdyMchf+1t7LR7W+vt3s5Gu9Pv49fyrBx8POlNNid34K2YDwcfh+vD3ggbCUejwcf9/ng9iuAtez34eH1jvH4HM07D
 BIrtbPe2e/gphZfhcNLfoPamswy6Ouz1+12sJZlK6/3tdv8O/r+zFfAHbDsahaMQ286mwzwcdL2t2ZnX78MPleq28X+d/k7wDqDx
@@ -8069,434 +8140,434 @@ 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
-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
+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
 """,
     "luces_esp32_google_lcd.ino": """
 eNrMvftWG9eWN/o/T1HWbhtVLATi4jiSIUMGHPNtDDTgJL0dH0YhFaBYUhGVhI0d75f6HuG82PnNy7pVlQAn3We0hwGpat3XXHPN
@@ -8919,7 +8990,7 @@ def plantilla(nombre):
     return zlib.decompress(base64.b64decode("".join(_PLANTILLAS[nombre].split()))).decode("utf-8")
 
 
-MARCAS_PLANTILLA = {"Codigo.gs": "PLANTILLA_MULTI v39", "Pagina.html": "PLANTILLA_MULTI v57",
+MARCAS_PLANTILLA = {"Codigo.gs": "PLANTILLA_MULTI v39", "Pagina.html": "PLANTILLA_MULTI v58",
                     ARCHIVO_INO: "PLANTILLA_MULTI v54"}
 MARCA_PLANTILLA = "PLANTILLA_MULTI v64"
 
