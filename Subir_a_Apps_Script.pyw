@@ -3506,6 +3506,54 @@ def activar_rueda(raiz):
     raiz.bind_class("TCombobox", "<MouseWheel>", lambda e: None)
 
 
+# ---------- sesión de Google (la guarda clasp en la carpeta del usuario) ----------
+CANDADO_CLASP = threading.Lock()       # un clasp por vez: dos juntos pueden escribir la sesión a la vez y dañarla
+SESION_ROTA = "Se dañó el archivo de la sesión de Google: tocá «②  Conectar con Google» en la solapa ⚙️ y volvé a intentar."
+
+
+def ruta_sesion():
+    return os.path.join(os.path.expanduser("~"), ".clasprc.json")
+
+
+def reparar_sesion():
+    """Revisa el archivo de la sesión de Google. Devuelve "ok", "no hay", "reparada" (le sobraba texto al final: se quita) o
+    "rota" (no se puede recuperar: se aparta para que se pueda conectar de nuevo). Nunca muestra lo que tiene adentro."""
+    ruta = ruta_sesion()
+
+    def leer():
+        with open(ruta, "r", encoding="utf-8-sig") as f:
+            return f.read()
+    try:
+        for intento in range(3):
+            txt = leer()
+            try:
+                json.loads(txt)
+                return "ok"
+            except ValueError:
+                if intento < 2:
+                    time.sleep(0.4)                   # puede que otro programa lo esté escribiendo justo ahora
+        copia = ruta + ".danado"
+        try:
+            d, _ = json.JSONDecoder().raw_decode(txt.lstrip())
+            tokens = list((d.get("tokens") or {}).values()) + [d.get("token") or {}]
+            sirve = any(isinstance(x, dict) and x.get("refresh_token") for x in tokens)
+        except (ValueError, AttributeError):
+            sirve = False
+        if not sirve:
+            os.replace(ruta, copia)
+            return "rota"
+        shutil.copy2(ruta, copia)
+        nuevo = ruta + ".nuevo"
+        with open(os.open(nuevo, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+            json.dump(d, f, indent=2)
+        os.replace(nuevo, ruta)
+        return "reparada"
+    except FileNotFoundError:
+        return "no hay"
+    except OSError:
+        return "ok"                                   # no se pudo leer o escribir: que lo intente clasp y muestre su error
+
+
 class App:
     def __init__(self):
         self.cfg = cargar_config()
@@ -4405,7 +4453,7 @@ class App:
             import urllib.error
             res = None
             try:
-                ruta = os.path.join(os.path.expanduser("~"), ".clasprc.json")
+                ruta = ruta_sesion()
                 with open(ruta, "r", encoding="utf-8") as f:
                     d = json.load(f)
                 tk_ = (d.get("tokens") or {}).get("default") or d.get("token") or {}
@@ -5426,8 +5474,32 @@ class App:
             self.escribir(f"⚠️ No pude guardar el archivo de pines: {ex}")
 
     # ---------- comandos ----------
+    def _revisar_sesion(self):
+        """Antes de usar clasp: repara la sesión de Google si quedó dañada. False si hay que conectarse de nuevo."""
+        r = reparar_sesion()
+        if r == "reparada":
+            self.escribir("🔧 El archivo de la sesión de Google estaba dañado: lo reparé y sigo.")
+        elif r == "rota":
+            self.escribir("⚠️ " + SESION_ROTA)
+
+            def f():
+                self.login_ok = False
+                self.lbl_login.config(text="❌ Sin conectar (botón Conectar)")
+                self.refrescar_botones()
+                self._marcar_solapa_google(mostrar=True)
+            self.ui(f)
+        return r != "rota"
+
     def ejecutar(self, comando, cwd=None, mostrar=True, timeout=None, latido=None):
         """Corre un comando mostrando la salida en vivo. Devuelve (codigo, texto)."""
+        if comando.startswith("clasp "):
+            with CANDADO_CLASP:
+                if not self._revisar_sesion() and not comando.startswith("clasp login"):
+                    return 1, SESION_ROTA
+                return self._ejecutar(comando, cwd, mostrar, timeout, latido)
+        return self._ejecutar(comando, cwd, mostrar, timeout, latido)
+
+    def _ejecutar(self, comando, cwd=None, mostrar=True, timeout=None, latido=None):
         if mostrar:
             self.escribir("> " + comando)
         try:
@@ -5497,12 +5569,15 @@ class App:
             clasp = shutil.which("clasp")
             self.ui(lambda: self.lbl_node.config(text="✅ Instalado" if node else "❌ Falta (botón Instalar lo que falta)"))
             self.ui(lambda: self.lbl_clasp.config(text="✅ Instalado" if clasp else "❌ Falta (botón Instalar lo que falta)"))
-            logueado = os.path.exists(os.path.join(os.path.expanduser("~"), ".clasprc.json"))
+            with CANDADO_CLASP:
+                self._revisar_sesion()
+            logueado = os.path.exists(ruta_sesion())
             cuenta = ""
             if logueado and clasp:
                 try:
-                    r = subprocess.run("clasp show-authorized-user", shell=True, capture_output=True, text=True,
-                                       timeout=20, creationflags=0x08000000 if os.name == "nt" else 0)
+                    with CANDADO_CLASP:
+                        r = subprocess.run("clasp show-authorized-user", shell=True, capture_output=True, text=True,
+                                           timeout=20, creationflags=0x08000000 if os.name == "nt" else 0)
                     m = re.search(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", (r.stdout or "") + (r.stderr or ""))
                     cuenta = m.group(0) if m else ""
                 except Exception:
@@ -8091,8 +8166,13 @@ class App:
                 cod, txt_push = self.ejecutar("clasp push --force", cwd=tmp)
                 if cod != 0:
                     self.ofrecer_api(txt_push)
-                    self.set_estado("❌ Falló la subida. ¿Activaste la API de Apps Script? (ver detalles)")
-                    self.escribir("Si dice 'User has not enabled the Apps Script API', activala en https://script.google.com/home/usersettings")
+                    if txt_push == SESION_ROTA:
+                        self.set_estado("❌ Falta conectar tu cuenta de Google: solapa ⚙️, botón ②")
+                    elif "Apps Script API" in (txt_push or ""):
+                        self.set_estado("❌ Falta activar la API de Apps Script (ver detalles)")
+                        self.escribir("Activala en https://script.google.com/home/usersettings")
+                    else:
+                        self.set_estado("❌ Falló la subida (ver detalles)")
                     return
 
                 self.set_estado("📢 Publicando versión nueva...")
