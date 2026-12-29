@@ -1396,7 +1396,7 @@ AYUDAS = {
     "☁️ Buscar": "Pregunta a Google qué placas hay y si están en línea. Llena la lista «Placa».",
     "🗑 Quitar": "Borra la placa elegida de la nube (lista, firmware, configuración y perfil de Drive) y de esta PC. Si la placa sigue encendida, vuelve a aparecer sola: apagala antes.",
     "☁️ Actualizar": "Se fija qué cambió y manda solo eso, sin cable: la página, el programa de la placa o las dos cosas. "
-                     "La placa se actualiza sola en 1 a 3 minutos.",
+                     "La placa se actualiza sola en menos de 10 minutos.",
     "✏️ Cambiar nombre": "Le cambia el nombre a la placa elegida. Si está en línea, por la nube; si no, por el cable USB.",
     "➕ Agregar placa nueva": "Para una placa que nunca usaste con LUMIO: le ponés nombre y la grabás por USB (una sola vez).",
     "🔌 Volver a grabar por USB": "Para rescatar una placa que ya usabas y no responde por la nube. Mantiene su nombre y su configuración.",
@@ -4435,7 +4435,7 @@ class App:
             return r("⬆ Hay cambios sin enviar. Tocá «☁️ Actualizar».", AZUL, estado)
         if pub and fv != pub:
             if ficha.get("on"):
-                return r(f"⏳ Firmware nuevo publicado: «{n}» lo está instalando (1 a 3 minutos, se reinicia sola).", AZUL, estado)
+                return r(f"⏳ Firmware nuevo publicado: «{n}» lo está instalando (menos de 10 minutos, se reinicia sola).", AZUL, estado)
             return r(f"⏳ Firmware nuevo publicado, pero «{n}» está sin conexión: lo instala cuando se conecte.", NARANJA, estado)
         return r(f"✅ «{n}» está al día. Si cambiás pines o sensores, tocá «☁️ Actualizar».", VERDE, estado)
 
@@ -7709,7 +7709,7 @@ class App:
             pagina, programa = True, not sin_nube
         else:
             que = [x for x, si in (("• la página del celular", pagina),
-                                   (f"• el programa de «{n}» (se reinicia sola en 1 a 3 minutos)", programa)) if si]
+                                   (f"• el programa de «{n}» (se reinicia sola en menos de 10 minutos)", programa)) if si]
             if not messagebox.askyesno("Actualizar", "Se va a enviar por internet lo que cambió:\n\n" + "\n".join(que) + nota + "\n\n¿Empezamos?"):
                 return
         if pagina and not self._clave_cambiada_ok():
@@ -7815,7 +7815,7 @@ class App:
                 messagebox.showerror("Cambiar nombre", f"«{viejo}» no está en línea.\n\nEsperá a que se conecte (🟢 en la lista «Placa») o conectala por USB, y probá de nuevo.")
                 return
         como = ("Todavía no se grabó: el nombre se usa cuando la grabes." if nueva else
-                "Se manda por la nube y la placa se reinicia sola (1 a 3 minutos)." if nube else
+                "Se manda por la nube y la placa se reinicia sola (menos de 10 minutos)." if nube else
                 f"No está en línea: se graba por cable USB ({puerto}).\n⚠️ Fijate que la placa enchufada sea «{viejo}».")
         nuevo = simpledialog.askstring(
             "✏️ Cambiar nombre",
@@ -7848,7 +7848,7 @@ class App:
 
         def fin(ok):
             if ok:
-                self.escribir(f"✅ Enviado: la placa se reinicia en 1 a 3 minutos y aparece como «{nuevo}», con la misma configuración.")
+                self.escribir(f"✅ Enviado: la placa se reinicia en menos de 10 minutos y aparece como «{nuevo}», con la misma configuración.")
                 for ms in (60000, 120000, 180000):
                     self.v.after(ms, lambda: self.buscar_nube(silencioso=True))
             else:
@@ -8382,7 +8382,7 @@ class App:
                     self.escribir(f"✅ Firmware «{fw_id}» publicado para la placa «{nombre}».")
                     orden = partes[4] if len(partes) >= 5 else ""
                     if ordenar and orden == "orden":
-                        self.escribir(f"📡 Orden enviada: «{nombre}» baja el firmware en 1 a 3 minutos y se reinicia sola (no la apagues). "
+                        self.escribir(f"📡 Orden enviada: «{nombre}» baja el firmware en menos de 10 minutos y se reinicia sola (no la apagues). "
                                       "Podés seguirlo en la página, solapa «Placa».")
                         self.set_estado("✅ Firmware publicado y orden enviada a la placa")
                     elif ordenar and orden == "sinsoporte":
