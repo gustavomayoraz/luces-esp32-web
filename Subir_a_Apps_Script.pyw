@@ -4969,8 +4969,7 @@ class App:
         w.withdraw()
         w.title("💾 Copiar LUMIO")
         w.configure(bg=BG)
-        w.resizable(False, False)
-        w.transient(self.v)
+        w.resizable(False, False)                # sin transient ni grab: tiene su botón de minimizar y no traba lo demás
         tk.Label(w, text=f"Copiando a {dest}", bg=BG, fg="#2c3e50", font=("Segoe UI", 11, "bold"), wraplength=440, justify="left"
                  ).pack(padx=16, pady=(14, 4), anchor="w")
         lbl = tk.Label(w, text="🔍 Viendo qué hay que copiar...", bg=BG, fg="#2c3e50", font=("Segoe UI", 9), wraplength=440, justify="left")
@@ -4983,6 +4982,8 @@ class App:
             if est["fin"]:
                 w.destroy()
             else:
+                if not messagebox.askyesno("Cancelar la copia", "¿Cortar la copia al pendrive?\nSi la repetís, sigue desde donde quedó.", parent=w) or est["fin"]:
+                    return
                 est["parar"] = True
                 b.config(text="Cancelando...", state="disabled")
         b = tk.Button(w, text="Cancelar", command=boton, width=14)
@@ -4993,17 +4994,24 @@ class App:
             if time.time() - est["ult"] < 0.3 and hechos < total:
                 return
             est["ult"] = time.time()
-            self.ui(lambda: (barra.config(value=1000 * by / max(1, by_total)), lbl.config(
-                text=f"{hechos} de {total} archivos · {by / 1e9:.1f} de {by_total / 1e9:.1f} GB")))
+            pct = int(100 * by / max(1, by_total))
+
+            def pintar():
+                self.estado.config(text=f"💾 Copiando al pendrive: {pct} %")
+                barra.config(value=1000 * by / max(1, by_total))
+                lbl.config(text=f"{hechos} de {total} archivos · {by / 1e9:.1f} de {by_total / 1e9:.1f} GB\n"
+                                "Podés minimizar esta ventana y seguir con otra cosa.")
+                w.title(f"{pct} % · Copiar LUMIO")          # así se ve el avance en la barra de tareas
+            self.ui(pintar)
 
         def tarea():
             exe = exe_para_llevar()
             try:
-                n, iguales, errores = copiar_lumio(dest, avance, lambda: est["parar"])
+                n, iguales, errores = copiar_lumio(dest, avance, lambda: est["parar"] or self.cancelado)
                 if errores:
                     self.escribir("⚠️ No se copiaron al pendrive:\n" + "\n".join(errores))
                     t, c = f"❌ La copia quedó incompleta: {errores[0]}. Revisá el pendrive y repetí: sigue desde donde quedó.", "#c0392b"
-                elif est["parar"]:
+                elif est["parar"] or self.cancelado:
                     t, c = "Copia cancelada. Si la repetís, sigue desde donde quedó.", "#c0392b"
                 else:
                     t = f"✅ Listo: {n} archivos copiados" + (f" y {iguales} que ya estaban" if iguales else "") + ". Expulsá el pendrive antes de sacarlo.\n\n"
@@ -5017,13 +5025,26 @@ class App:
 
             def cierre():
                 est["fin"] = True
+                self.set_ocupado(False)
+                self.estado.config(text=t.split("\n")[0])
                 if w.winfo_exists():
+                    w.title("✅ Copia lista" if t.startswith("✅") else "⚠ Copia sin terminar")
+                    self._titilar(w)
                     lbl.config(text=t, fg=c)
                     b.config(text="Cerrar", state="normal")
             self.ui(cierre)
         self._centrar_sobre(w, self.v)
-        w.grab_set()
-        threading.Thread(target=tarea, daemon=True).start()
+        self.set_ocupado(True)                   # mientras copia no se graba, ni se actualiza, ni se tocan librerías
+        self._copia = threading.Thread(target=tarea, daemon=True)
+        self.ui(self._copia.start)               # después de set_ocupado, que borra una cancelación anterior
+
+    def _titilar(self, w):
+        """Hace titilar la ventana en la barra de tareas, sin ponerla adelante de lo que estés haciendo."""
+        try:
+            import ctypes
+            ctypes.windll.user32.FlashWindow(ctypes.c_void_p(int(w.wm_frame(), 16)), True)
+        except Exception:
+            pass
 
     def ofrecer_api(self, texto):
         """Si el error es por la API de Apps Script desactivada, ofrece abrir la pagina para activarla."""
@@ -8321,8 +8342,12 @@ class App:
 
     def cerrar(self):
         if self.ocupado:
-            if not messagebox.askyesno("Hay una tarea en curso", "Se está compilando o grabando.\n¿Querés cancelarla y cerrar el programa?", parent=self.v):
+            if not messagebox.askyesno("Hay una tarea en curso", "Todavía no terminó (copiar, compilar o grabar).\n¿Querés cancelarla y cerrar el programa?", parent=self.v):
                 return
+            self.cancelado = True
+            copia = getattr(self, "_copia", None)
+            if copia and copia.is_alive():
+                copia.join(5)                    # que suelte el archivo que está copiando
         matar_arbol(self.proc_actual)
         matar_huerfanos()
         self._recordar_ventana()
