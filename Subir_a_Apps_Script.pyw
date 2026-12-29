@@ -1401,14 +1401,9 @@ AYUDAS = {
     "📦 Solo el programa de la placa": "Compila el programa de la placa y lo deja en la nube. La placa lo baja sola. "
                                        "No toca la página.",
     "⚡ Grabar placa NUEVA (primera vez)": "Para una placa nueva o que todavía no se actualiza por la nube: crea la página "
-                                          "y graba la placa por el cable USB (o por el WiFi de la casa).",
+                                          "y graba la placa por el cable USB.",
     "↺ Reactivar": "Vuelve a habilitar los pasos que ya figuran como hechos, por si querés repetirlos.",
     "🔄 Buscar": "Busca de nuevo en qué puerto USB está conectada la placa.",
-    "🔎 Buscar": "Busca en el WiFi de la casa las placas a las que se puede grabar sin cable.",
-    "📶 En vez de USB, grabar por el WiFi de la casa": "Tildado: graba la placa elegida en «ESP32 destino» por el WiFi. "
-                                                      "Sin tildar: graba por el cable USB.",
-    "⚡ TIEMPO REAL (rayito): que la placa responda al instante": "Recomendado. Con esto la página ve el estado al instante "
-                                                                  "y los botones responden enseguida.",
     "📋 Copiar": "Copia el enlace de la página para pegarlo en el celular o en un mensaje.",
     "🌐 Abrir": "Abre la página en el navegador de la PC.",
     "🔌 Salidas, entradas y botón": "Elegí qué hace cada pin: luces/relés, entradas, botón externo, LED y relés del PCF8574.",
@@ -1418,7 +1413,7 @@ AYUDAS = {
     "🗑️": "Borra de la lista la red WiFi elegida.",
     "✏️ Cambiarle el nombre": "Le cambia el nombre a la placa elegida, por la nube. Tiene que estar en línea.",
     "📶 Cambiarle el WiFi": "Le manda a la placa elegida otra red WiFi y clave, por la nube. Tiene que estar en línea.",
-    "✏️ Renombrar y volver a grabar": "Le cambia el nombre a la placa y la vuelve a grabar por cable USB o por el WiFi de la casa.",
+    "✏️ Renombrar y volver a grabar": "Le cambia el nombre a la placa y la vuelve a grabar por cable USB.",
     "①  Instalar lo que falta": "Instala Node.js y clasp, los programas que se usan para subir la página a Google.",
     "②  Conectar con Google": "Abre el navegador para autorizar tu cuenta de Google (se hace una sola vez).",
     "⚙️ Activar API de Apps Script (1 vez)": "Abre la página de Google donde se activa el permiso para subir scripts. Se hace una sola vez.",
@@ -2710,7 +2705,7 @@ def generar_ino(t, cfg, url):
         t, n = reemplazar_const(t, patron, valor)
         if n != 1:
             raise RuntimeError("Tu .ino es de una versión vieja (falta " + patron.split("*")[-1].strip() + "). Usá el .ino versión 19.")
-    t = re.sub(r"const bool MQTT_ACTIVO = (true|false);", f"const bool MQTT_ACTIVO = {'true' if cfg.get('tiempo_real') else 'false'};", t, count=1)   # si el .ino no lo tiene (version sin tiempo real) no pasa nada
+    t = re.sub(r"const bool MQTT_ACTIVO = (true|false);", "const bool MQTT_ACTIVO = true;", t, count=1)   # si el .ino no lo tiene (version sin tiempo real) no pasa nada
     t = sub1(t, r"const bool RELE_ACTIVO_EN_BAJO = (true|false);", f"const bool RELE_ACTIVO_EN_BAJO = {activo_bajo};")
     t = sub1(t, r"const bool LED_ESTADO = (true|false);", f"const bool LED_ESTADO = {'true' if led_estado(cfg['pines']) else 'false'};")
     t = sub1(t, r"const int LED_ESTADO_PIN = \d+;", f"const int LED_ESTADO_PIN = {led_pin(cfg['pines']) or 2};")
@@ -2854,11 +2849,6 @@ def adaptadores_activos():
     for d in datos:
         d["vpn"] = bool(PATRON_VPN.search(f"{d.get('nombre', '')} {d.get('desc', '')}"))
     return datos
-
-
-def vpn_activa():
-    """Nombres de los adaptadores de VPN activos (lista vacia si no hay o no se pudo saber)."""
-    return sorted({d["nombre"] for d in adaptadores_activos() if d["vpn"]})
 
 
 def buscar_esp32_ota(segundos=3.0):
@@ -3223,10 +3213,7 @@ class App:
         self.var_ver = tk.BooleanVar(value=False)
         self.var_apssid = tk.StringVar(value=self.cfg.get("ap_ssid", "luces1"))
         self.var_appass = tk.StringVar(value=self.cfg.get("ap_pass", ""))
-        self.var_tr = tk.BooleanVar(value=bool(self.cfg.get("tiempo_real", True)))
         self.var_puerto = tk.StringVar(value=self.cfg.get("puerto", ""))
-        self.var_wifi = tk.BooleanVar(value=bool(self.cfg.get("por_wifi", False)))
-        self.var_host = tk.StringVar(value=self.cfg.get("ota_host", ""))
         self.var_nube = tk.StringVar(value="")
         self.var_url = tk.StringVar()
 
@@ -3299,14 +3286,6 @@ class App:
         self.lbl_pines = tk.Label(nf, text="", bg=BG, fg="#2c3e50",
                                   font=("Segoe UI", 8), wraplength=380, justify="left")
         self.lbl_pines.pack(anchor="w", padx=6, pady=(0, 3))
-        self.f_tr = tk.Frame(nf, bg=BG, highlightthickness=2, highlightbackground="#27ae60")
-        self.f_tr.pack(fill="x", padx=6, pady=(0, 5))
-        self.chk_tr = tk.Checkbutton(self.f_tr, text="⚡ TIEMPO REAL (rayito): que la placa responda al instante",
-                                     variable=self.var_tr, bg=BG, font=("Segoe UI", 9, "bold"),
-                                     command=self.refrescar_botones, wraplength=370, justify="left")
-        self.chk_tr.pack(anchor="w", padx=4, pady=(2, 0))
-        self.lbl_tr = tk.Label(self.f_tr, text="", bg=BG, font=("Segoe UI", 8, "bold"), wraplength=370, justify="left")
-        self.lbl_tr.pack(anchor="w", padx=6, pady=(0, 2))
 
         nub = tk.LabelFrame(izq, text="2️⃣ Actualizarla sin cable (por la nube, desde cualquier lado)", bg=BG, font=LF)
         nub.pack(fill="x", pady=2)
@@ -3322,7 +3301,7 @@ class App:
                                     font=bf, bg="#8e44ad", fg="white")
         self.b_publicar.pack(side="left", fill="x", expand=True, padx=(2, 0))
 
-        ar = tk.LabelFrame(der, text="🔧 Placa nueva: grabar por cable USB (o por WiFi de tu casa)", bg=BG, font=LF)
+        ar = tk.LabelFrame(der, text="🔧 Placa nueva: grabar por cable USB", bg=BG, font=LF)
         ar.pack(fill="x", pady=2)
         tk.Label(ar, text="Se usa la primera vez con cada placa. Después, todo se hace por la nube (cuadro 2️⃣).",
                  bg=BG, fg=GRIS, font=("Segoe UI", 8), wraplength=380, justify="left").pack(anchor="w", padx=6, pady=(3, 0))
@@ -3335,17 +3314,6 @@ class App:
         self.lbl_puerto = tk.Label(ar, text="", bg=BG, fg=GRIS, font=("Segoe UI", 9))
         self.lbl_puerto.pack(anchor="w", padx=6, pady=(0, 3))
         self._pc_prev = None
-        fw = tk.Frame(ar, bg=BG); fw.pack(fill="x", padx=6, pady=(0, 2))
-        tk.Checkbutton(fw, text="📶 En vez de USB, grabar por el WiFi de la casa", variable=self.var_wifi, bg=BG,
-                       command=self._al_tildar_wifi).pack(side="left")
-        self.b_comprobar = tk.Button(fw, text="🔎 Buscar", command=self.comprobar_ota)
-        self.b_comprobar.pack(side="left", padx=2)
-        fw2 = tk.Frame(ar, bg=BG); fw2.pack(fill="x", padx=6, pady=(0, 4))
-        tk.Label(fw2, text="ESP32 destino", bg=BG).pack(side="left")
-        self.cb_host = ttk.Combobox(fw2, textvariable=self.var_host, width=24)
-        self.cb_host.pack(side="left", padx=4)
-        self.cb_host.bind("<<ComboboxSelected>>", self._al_elegir_destino)
-        tk.Label(fw2, text="(solo WiFi)", bg=BG, fg=GRIS, font=("Segoe UI", 8)).pack(side="left")
         fhacer = tk.Frame(ar, bg=BG); fhacer.pack(fill="x", padx=6, pady=(2, 5))
         self.b_hacer = tk.Button(fhacer, text="⚡ Grabar placa NUEVA (primera vez)", command=self.hacer_todo,
                                  font=("Segoe UI", 10, "bold"), bg="#2c3e50", fg="white")
@@ -3411,7 +3379,7 @@ class App:
         self.b_wifi_nube = tk.Button(cam, text="📶 Cambiarle el WiFi", command=self.cambiar_wifi_placa,
                                      font=bf, bg="#2c3e50", fg="white")
         self.b_wifi_nube.pack(fill="x", padx=6, pady=(0, 6))
-        tk.Label(cam, text="Por cable USB o WiFi de la casa (usa el puerto o destino de 🏠 Inicio):", bg=BG, fg=GRIS,
+        tk.Label(cam, text="Por cable USB (usa el puerto de 🏠 Inicio):", bg=BG, fg=GRIS,
                  font=("Segoe UI", 8), wraplength=330, justify="left").pack(anchor="w", padx=6)
         self.b_renombrar = tk.Button(cam, text="✏️ Renombrar y volver a grabar", command=self.renombrar,
                                      bg="#f39c12", fg="white", font=bf)
@@ -3536,8 +3504,7 @@ class App:
 
         poner_ayudas(self.v)
         for _w, _t in ((self.cb_nube, "La placa con la que vas a trabajar. Al elegirla se carga su configuración."),
-                       (self.cb_puerto, "Puerto USB donde está enchufada la placa (se detecta solo)."),
-                       (self.cb_host, "Placa a la que se graba por el WiFi de la casa (tocá 🔎 Buscar para verlas).")):
+                       (self.cb_puerto, "Puerto USB donde está enchufada la placa (se detecta solo).")):
             Ayuda(_w, _t)
         self.v.protocol("WM_DELETE_WINDOW", self.cerrar)
         self._bombear()
@@ -3551,8 +3518,6 @@ class App:
         self.buscar_puertos()
         self.vigilar_puertos()
         self.v.after(2500, self._auto_nube)
-        if self.var_wifi.get():
-            self.v.after(900, lambda: self.comprobar_ota(silencioso=True))
         self.escribir_enlace()
 
     # ---------- utilidades de UI ----------
@@ -3828,7 +3793,7 @@ class App:
         c = self.cfg
         datos = [json.dumps(c.get("pines"), sort_keys=True), str(c.get("rele_bajo")), str(c.get("placa")),
                  self.var_clave.get(), self.var_ssid.get(), self.var_wpass.get(),
-                 self.var_apssid.get(), self.var_appass.get(), self.var_carpeta.get().strip(), str(bool(self.var_tr.get())),
+                 self.var_apssid.get(), self.var_appass.get(), self.var_carpeta.get().strip(), str(True),     # tiempo real: siempre encendido
                  json.dumps([c.get("sensores"), c.get("reglas"), c.get("codigo_extra")], sort_keys=True)]
         if tipo == "ino":
             datos.append(self.var_deploy.get().strip())
@@ -3845,38 +3810,8 @@ class App:
         guardar_config(self.cfg)
         self.refrescar_botones()
 
-    def _pintar_tr(self):
-        """Casilla de tiempo real bien visible: verde si esta tildada, roja y con aviso si no."""
-        try:
-            if self.var_tr.get():
-                col, txt = "#27ae60", "✅ Activado: la página verá el estado al instante."
-            else:
-                col, txt = "#c0392b", "⚠ APAGADO: la placa NO tendrá tiempo real (la página dirá «sin datos recientes»)."
-            self.f_tr.config(highlightbackground=col)
-            self.lbl_tr.config(text=txt, fg=col)
-        except Exception:
-            pass
-
-    def _confirmar_tiempo_real(self):
-        """Antes de grabar o actualizar una placa con el tiempo real apagado, avisa. Devuelve False si cancela."""
-        if self.var_tr.get():
-            return True
-        rta = messagebox.askyesnocancel(
-            "⚡ Tiempo real apagado",
-            "La casilla «Tiempo real» de esta placa está SIN tildar.\n\n"
-            "Si seguís así, la placa no se conecta al canal rápido (MQTT): no vas a ver el rayito en la página "
-            "y los botones responderán lento, solo por Google.\n\n"
-            "Sí = tildarla ahora y seguir (recomendado)\nNo = seguir sin tiempo real\nCancelar = no hacer nada")
-        if rta is None:
-            return False
-        if rta:
-            self.var_tr.set(True)
-            self.refrescar_botones()
-        return True
-
     def refrescar_botones(self):
         """Habilita solo lo que falta: lo ya hecho queda gris y deshabilitado hasta que cambies algo."""
-        self._pintar_tr()
         h = self.cfg.get("hechos") or {}
         carpeta = self.var_carpeta.get().strip()
         existen = all(os.path.isfile(os.path.join(carpeta, n)) for n in ("Codigo.gs", "Pagina.html", ARCHIVO_INO))
@@ -4102,69 +4037,6 @@ class App:
             self.escribir(f"✏️ Nombre de la red AP cambiado a {nuevo} (ya existía {actual}).")
         elif i != 1:
             self.cancelado_nombre = True
-
-    def _al_tildar_wifi(self):
-        if self.var_wifi.get():
-            self.comprobar_ota(silencioso=True)
-
-    def comprobar_ota(self, silencioso=False):
-        """Busca en la red los ESP32 que aceptan grabacion por WiFi y llena la lista de destinos."""
-        if str(self.b_comprobar.cget("state")) == "disabled":
-            return
-        self.b_comprobar.config(state="disabled", text="🔎 Buscando...")
-        self.escribir("🔎 Buscando ESP32 con grabación por WiFi en la red...")
-
-        def tarea():
-            try:
-                lista = buscar_esp32_ota(3.5)
-            except Exception:
-                lista = []
-            self.ui(lambda: self._resultado_busqueda(lista, silencioso))
-        threading.Thread(target=tarea, daemon=True).start()
-
-    def _resultado_busqueda(self, lista, silencioso=False):
-        self.b_comprobar.config(state="normal", text="🔎 Buscar")
-        etiquetas = [f"{n}  ({ip})" for n, ip in lista]
-        self.cb_host.config(values=etiquetas)
-        vpn = []
-        if not lista:
-            try:
-                vpn = vpn_activa()
-            except Exception:
-                vpn = []
-        if not lista and vpn:
-            self.escribir("🛡️ Detecté una VPN activa (" + ", ".join(vpn) + "): apagala para buscar o grabar por WiFi; manda el tráfico por fuera de tu red de casa.")
-            if not silencioso:
-                messagebox.showwarning("Buscar ESP32", "No encontré el ESP32 y hay una VPN activa:\n\n   " + "\n   ".join(vpn) +
-                                       "\n\nLa VPN desvía el tráfico y el ESP32 (que está en tu red de casa) no se ve.\nApagala, volvé a tocar 🔎 Buscar y listo.")
-            return
-        if not lista:
-            self.escribir("⚠️ No encontré ningún ESP32 con grabación por WiFi. Puede estar apagado, en otra red, o tener un programa viejo (grabalo una vez por USB).")
-            if not silencioso:
-                messagebox.showwarning("Buscar ESP32", "No encontré ningún ESP32 con grabación por WiFi en esta red.\n\nRevisá que esté encendido, en el mismo WiFi y que ya tenga el programa versión 15 (grabado una vez por USB).")
-            return
-        for e in etiquetas:
-            self.escribir("✅ " + e)
-        actual = self.var_host.get().strip()
-        if len(lista) == 1:
-            era = self.var_host.get().strip()
-            self.var_host.set(etiquetas[0])
-            if era != etiquetas[0]:      # si es el mismo ESP32 de antes, no se pisa el nombre que estás escribiendo
-                self._al_elegir_destino()
-            self.escribir(f"📶 Destino: {etiquetas[0]}")
-            if not silencioso:
-                messagebox.showinfo("Buscar ESP32", f"✅ Encontré 1 ESP32 listo para grabar por WiFi:\n\n{etiquetas[0]}\n\nQuedó elegido.\n\nSi tenés otro y no aparece, ese todavía tiene un programa sin grabación por WiFi: grabalo una vez por USB.")
-        else:
-            if actual not in etiquetas:
-                self.var_host.set("")
-            self.escribir(f"📶 Encontré {len(lista)} ESP32: elegí cuál en la lista «ESP32 destino».")
-            if not silencioso:
-                messagebox.showinfo("Buscar ESP32", f"✅ Encontré {len(lista)} ESP32:\n\n" + "\n".join(etiquetas) + "\n\nElegí a cuál grabar en la lista «ESP32 destino».")
-            self.cb_host.focus_set()
-            try:
-                self.cb_host.event_generate("<Down>")
-            except Exception:
-                pass
 
     # ---------- placas registradas en la nube (tu cuenta de Google): elegir a cuál mandarle la actualización ----------
     def buscar_nube(self, silencioso=False):
@@ -4497,7 +4369,7 @@ class App:
         self.escribir(f"🆔 Identificador nuevo para «{nom}»: {nid} (queda grabado dentro de la placa).")
 
     def _decidir_identidad(self, misma=None):
-        """Antes de grabar por cable o WiFi: ¿es la misma placa (mantiene su identificador) o una placa nueva (identificador nuevo)?
+        """Antes de grabar por cable: ¿es la misma placa (mantiene su identificador) o una placa nueva (identificador nuevo)?
         Devuelve False si el usuario cancela."""
         foto = getattr(self, "_foto", None)
         self.guardar()
@@ -4535,7 +4407,7 @@ class App:
             nom = self._nombre_ap()
             r = messagebox.askyesnocancel(
                 "¿Es la misma placa?",
-                f"Vas a grabar por cable o WiFi con la configuración de «{nom}».\n\n"
+                f"Vas a grabar por cable con la configuración de «{nom}».\n\n"
                 f"• Sí: es la MISMA placa (volver a grabarla). Mantiene su identificador y su configuración guardada.\n"
                 f"• No: es una placa NUEVA (aunque se llame igual). Recibe un identificador nuevo y copia la configuración actual.\n"
                 f"• Cancelar: no se graba nada.",
@@ -4546,14 +4418,6 @@ class App:
         if not misma:
             self._nueva_identidad(copiar=True)
         return True
-
-    def _destino_wifi(self):
-        """Devuelve la direccion (IP o nombre) elegida en la lista de destinos."""
-        t = self.var_host.get().strip()
-        m = re.search(r"\((\d{1,3}(?:\.\d{1,3}){3})\)", t)
-        if m:
-            return m.group(1)
-        return t or (self.var_apssid.get().strip() or "luces1") + ".local"
 
     def cancelar_tarea(self):
         """Corta el comando que esta corriendo (y todos sus procesos hijos)."""
@@ -4754,11 +4618,9 @@ class App:
                     "wifi_pass": self.var_wpass.get(),
                     "ap_ssid": self.var_apssid.get().strip() or "luces1",
                     "ap_pass": self.var_appass.get(),
-                    "tiempo_real": bool(self.var_tr.get()),
+                    "tiempo_real": True,
                     "rele_bajo": self.cfg.get("rele_bajo", "ALTO"),
                     "puerto": self.var_puerto.get().strip(),
-                    "por_wifi": bool(self.var_wifi.get()),
-                    "ota_host": self.var_host.get().strip(),
                     "nombre_script": self.var_nombre.get().strip(),
                     "pines": self.cfg["pines"],
                     "perfiles": self.cfg.get("perfiles") or {},
@@ -4811,7 +4673,7 @@ class App:
                    "codigo_extra": json.loads(json.dumps(self.cfg.get("codigo_extra") or {})),
                    "heladera": json.loads(json.dumps(self.cfg.get("heladera") or {})),
                    "wifi_ssid": self.var_ssid.get(), "wifi_pass": self.var_wpass.get(), "ap_pass": self.var_appass.get(),
-                   "tiempo_real": bool(self.var_tr.get()),
+                   "tiempo_real": True,
                    "placa": self.cfg.get("placa", PLACA_DEFECTO)}
         self._perfil_activo = n
 
@@ -4861,8 +4723,6 @@ class App:
         for clave_pr, var in (("wifi_ssid", self.var_ssid), ("wifi_pass", self.var_wpass), ("ap_pass", self.var_appass)):
             if isinstance(pr.get(clave_pr), str):
                 var.set(pr[clave_pr])
-        self.var_tr.set(bool(pr.get("tiempo_real", False)))       # los perfiles viejos no lo traen: queda apagado
-        self._pintar_tr()
         self._perfil_activo = n
         self._foto_perfil(n)
         self.lbl_pines.config(text=self._texto_pines())
@@ -4954,20 +4814,6 @@ class App:
             except Exception as e:
                 self.ui(lambda: self.escribir(f"⚠️ No pude guardar la configuración en la nube: {e}"))
         threading.Thread(target=tarea, daemon=True).start()
-
-    def _al_elegir_destino(self, _=None):
-        """Al elegir un ESP32 de la lista de destinos, su nombre pasa a «Red AP» y se cargan sus pines."""
-        m = re.match(r"^(.*?)\s+\(\d{1,3}(?:\.\d{1,3}){3}\)\s*$", self.var_host.get().strip())
-        if m and m.group(1):
-            nom = m.group(1)
-            perf = self.cfg.get("perfiles") or {}
-            claves = [k for k, v in perf.items() if k == nom or v.get("nombre") == nom]
-            if len(claves) >= 1:
-                self._perfil_activo = None
-                self._activar_placa(claves[0], perf[claves[0]].get("nombre") or nom)
-                self._aplicar_perfil(claves[0], perf[claves[0]], aviso=False)
-            else:
-                self.var_apssid.set(nom)
 
     def escribir_pines_txt(self, avisar=False):
         carpeta = self.cfg.get("carpeta", "")
@@ -5882,7 +5728,7 @@ class App:
                                 f"Estás cambiando los pines de «{nombre_ap}»:\n\n"
                                 f"   antes: {len(s0)} salidas y {len(e0)} entradas\n"
                                 f"   ahora: {len(s1)} salidas y {len(e1)} entradas\n\n"
-                                f"¿Son de «{nombre_ap}»?\nSi son de otra placa, tocá No, cerrá esta ventana y primero elegí el ESP32 en «ESP32 destino» (o elegí la placa en la lista «Placa» de 🏠 Inicio).",
+                                f"¿Son de «{nombre_ap}»?\nSi son de otra placa, tocá No, cerrá esta ventana y primero elegí la placa en la lista «Placa» de 🏠 Inicio.",
                                 parent=w):
                             return
                 except ValueError:
@@ -6852,37 +6698,10 @@ class App:
             self._id_listo = False                  # «Hacer todo» ya decidió la identidad antes de empezar
         elif not self._decidir_identidad(misma=True if getattr(self, "_renombrando_de", None) else None):
             return False
-        if self.var_wifi.get() and not directo:
-            # Grabar por WiFi: si el nombre de «Red AP» es distinto al del ESP32 elegido, se lo está RENOMBRANDO.
-            # Antes se pisaba el nombre sin avisar y no se podía cambiar; ahora se pregunta.
-            m = re.match(r"^(.*?)\s+\(\d{1,3}(?:\.\d{1,3}){3}\)\s*$", self.var_host.get().strip())
-            actual_esp = m.group(1) if m else ""
-            nuevo_nombre = self.var_apssid.get().strip()
-            if actual_esp and nuevo_nombre and nuevo_nombre != actual_esp:
-                if not messagebox.askyesno("Cambiar el nombre del ESP32",
-                        f"Este ESP32 se llama «{actual_esp}» y en «Nombre» pusiste «{nuevo_nombre}».\n\n"
-                        f"Si seguís, al grabarlo pasará a llamarse «{nuevo_nombre}» (mantiene su identificador y su configuración: solo cambia el nombre que se ve en la página).\n\n"
-                        f"¿Grabar con el nombre nuevo?\n\n(Si fue un descuido, tocá «No» y elegí de nuevo el ESP32 en la lista.)"):
-                    return False
         self.guardar()
         puerto = self.var_puerto.get().strip()
-        por_wifi = bool(self.var_wifi.get())
-        host = self._destino_wifi()
-        if por_wifi:
-            if len(self.cb_host.cget("values")) > 1 and not self.var_host.get().strip():
-                messagebox.showerror("ESP32 destino", "Hay varios ESP32 en la red: elegí a cuál grabar en la lista «ESP32 destino».")
-                return False
-            puerto = host
-            if not (directo or sin_preguntas):
-                vpn = vpn_activa()
-                if vpn and not messagebox.askyesno("VPN activa", "Hay una VPN activa:\n\n   " + "\n   ".join(vpn) +
-                                                   "\n\nCon la VPN prendida suele fallar la grabación por WiFi (el tráfico no llega al ESP32).\n"
-                                                   "Conviene apagarla.\n\n¿Querés intentar igual?"):
-                    return False
-            elif vpn_activa():
-                self.escribir("🛡️ Ojo: hay una VPN activa; si falla la grabación por WiFi, apagala y reintentá.")
-        elif not puerto:
-            messagebox.showerror("Puerto", "Conectá el ESP32 por USB (se detecta solo) o tildá «📶 En vez de USB, grabar por el WiFi de la casa».")
+        if not puerto:
+            messagebox.showerror("Puerto", "Conectá el ESP32 por USB (se detecta solo).\n\nSi la placa ya funciona, no hace falta el cable: usá «☁️ Actualizar TODO por la nube».")
             return False
         if not self.clave_valida():
             return False
@@ -6896,17 +6715,17 @@ class App:
         except ValueError as ex:
             messagebox.showerror("Pines", str(ex))
             return False
-        if not por_wifi and not directo:
+        if not directo:
             self._evitar_nombre_repetido()
             if self.cancelado_nombre:
                 return False
         sig_ino = self.firma("ino")
         _conocida, _ficha = self._info_placa()
-        vigilar_red = (not por_wifi) and _conocida and _ficha is None   # placa que la nube todavía no conoce
+        vigilar_red = _conocida and _ficha is None   # placa que la nube todavía no conoce
         red_grabada = (self.var_ssid.get(), self.var_wpass.get())
         primera = not (self.cfg.get("hechos") or {}).get("arduino")
         aviso = "Primero se prepara Arduino (soporte ESP32 y librerías: la primera vez tarda varios minutos).\n" if primera else ""
-        if not (directo or sin_preguntas) and not messagebox.askyesno("Preparar y cargar", f"{aviso}Se va a actualizar el .ino con tus datos ({resumen_pines(self.cfg['pines'])}), compilarlo y grabarlo en el ESP32 {'por WiFi (' + puerto + ')' if por_wifi else 'por ' + puerto}.\n¿Seguimos?"):
+        if not (directo or sin_preguntas) and not messagebox.askyesno("Preparar y cargar", f"{aviso}Se va a actualizar el .ino con tus datos ({resumen_pines(self.cfg['pines'])}), compilarlo y grabarlo en el ESP32 por {puerto}.\n¿Seguimos?"):
             return False
 
         def tarea():
@@ -6959,32 +6778,16 @@ class App:
                 self.escribir("✅ Compilación terminada.")
                 self.fase(*self._rangos["up"], "subida")
                 self.set_estado("⬆️ Grabando en el ESP32... si aparece 'Connecting......' apretá y mantené BOOT hasta que empiece a grabar")
-                destino = puerto
-                extra = ""
-                if por_wifi:
-                    import socket
-                    try:
-                        destino = socket.gethostbyname(puerto)
-                        self.escribir(f"📶 {puerto} → {destino}")
-                    except OSError:
-                        self.escribir(f"❌ No encuentro «{puerto}» en la red. El ESP32 debe tener ya el programa v15 (grabado una vez por USB), estar encendido y en el mismo WiFi. Probá escribiendo su IP (se ve en la pantalla LCD).")
-                        self.set_estado("❌ No se encontró el ESP32 en la red")
-                        return
-                    extra = f' --protocol network --upload-field password="{self.var_clave.get()}"'
                 while True:
-                    cod, txt = self.ejecutar(f'"{cli}" upload -p {destino}{extra} --fqbn {FQBN} --input-dir "{obj}" "{sk}"')
+                    cod, txt = self.ejecutar(f'"{cli}" upload -p {puerto} --fqbn {FQBN} --input-dir "{obj}" "{sk}"')
                     if cod == 0:
                         break
-                    if (not por_wifi) and "hash of data verified" in txt.lower() and re.search(r"serial exception|cannot configure port|could not open port|no existe", txt, re.I):
+                    if "hash of data verified" in txt.lower() and re.search(r"serial exception|cannot configure port|could not open port|no existe", txt, re.I):
                         # placas con USB propio (S2, S3, C3...): al reiniciarse el puerto desaparece y esptool lo toma como error,
                         # pero el programa ya quedó grabado y verificado
                         self.escribir("ℹ️ El programa quedó grabado y verificado. El aviso del puerto es normal en placas con USB propio: "
                                       "al reiniciarse, el puerto cambia. Si la placa no arranca sola, apretá RST.")
                         break
-                    if por_wifi:
-                        self.escribir("Falló la grabación por WiFi. Revisá que sea la misma red, que el ESP32 ya tenga el programa v15 y la contraseña web; si no, usá el cable USB.")
-                        self.set_estado("❌ Falló la grabación por WiFi (ver registro)")
-                        return
                     if (not self.cancelado) and ("boot mode" in txt.lower() or "failed to connect" in txt.lower()) and self.preguntar_reintento():
                         self.set_estado("⬆️ Reintentando la grabación (sin volver a compilar)...")
                         continue
@@ -7024,8 +6827,6 @@ class App:
         if not (self.req_ok and self.login_ok):
             messagebox.showwarning("Hacer todo", "Primero hacé el paso ① (instalar lo que falta) y el ② (conectar con Google).")
             return
-        if not self._confirmar_tiempo_real():
-            return
         self.guardar()
         carpeta = self.var_carpeta.get().strip()
 
@@ -7038,7 +6839,7 @@ class App:
                 return h.get("subido") == self.firma("gs")
             return h.get("cargado") == self.firma("ino")
         nombres = {3: "③ crear/actualizar los archivos", 4: "④ subir y publicar el script en Google",
-                   5: "⑤ compilar y grabar el ESP32 (" + ("por WiFi" if self.var_wifi.get() else "por cable USB") + ")"}
+                   5: "⑤ compilar y grabar el ESP32 (por cable USB)"}
         forzar = all(hecho(n) for n in (3, 4, 5))
         if forzar:
             if not messagebox.askyesno("Hacer todo", "Todo está al día (no cambió nada desde la última vez).\n\n¿Repetir igual los 3 pasos?"):
@@ -7051,17 +6852,17 @@ class App:
                 return
 
         por_nube = False
-        # Sin ESP32 a mano (ni cable ni WiFi tildado) se puede igual subir la página y el script a Google
-        if 5 in lista and not self.var_puerto.get().strip() and not self.var_wifi.get():
+        # Sin ESP32 a mano (sin cable) se puede igual subir la página y el script a Google
+        if 5 in lista and not self.var_puerto.get().strip():
             rta = messagebox.askyesnocancel(
                 "Hacer todo",
-                "No hay ningún ESP32 conectado por cable ni la casilla de WiFi tildada.\n\n"
+                "No hay ningún ESP32 conectado por cable.\n\n"
                 "• Sí: hago la página y el script (③ y ④) y además actualizo el ESP32 POR LA NUBE (compilo, publico y le doy la orden; "
                 "sin cable ni botón BOOT).\n"
                 "• No: hago solo la página y el script (③ y ④); el ESP32 no se toca.\n"
                 "• Cancelar: no hago nada.\n\n"
                 "La actualización por la nube necesita que la placa esté en línea y que ya tenga grabada una vez la versión con esa función "
-                "(cable o WiFi); si no, queda publicado y te aviso.",
+                "(por cable); si no, queda publicado y te aviso.",
                 parent=self.v)
             if rta is None:
                 return
@@ -7188,28 +6989,15 @@ class App:
 
     # ---------- renombrar un ESP32 (todo automatico) ----------
     def renombrar(self):
-        """Pide el nombre nuevo y hace todo solo: cambia «Red AP», genera el .ino, compila y graba (WiFi o USB)."""
+        """Pide el nombre nuevo y hace todo solo: cambia «Red AP», genera el .ino, compila y graba por USB."""
         if self.ocupado:
             return
         from tkinter import simpledialog
-        por_wifi = bool(self.var_wifi.get())
-        m = re.match(r"^(.*?)\s+\(\d{1,3}(?:\.\d{1,3}){3}\)\s*$", self.var_host.get().strip())
-        if por_wifi:
-            if m and m.group(1):
-                actual = m.group(1)
-            elif len(self.cb_host.cget("values")) > 1:
-                messagebox.showerror("Renombrar", "Hay varios ESP32 en la red: primero elegí cuál en la lista «ESP32 destino».")
-                return
-            else:
-                messagebox.showerror("Renombrar", "Primero tocá «🔎 Buscar» para encontrar el ESP32 en la red (o destildá «📶 En vez de USB, grabar por el WiFi de la casa» y usá el cable USB).")
-                return
-            donde = "por WiFi (sin cable)"
-        else:
-            if not self.var_puerto.get().strip():
-                messagebox.showerror("Renombrar", "Conectá el ESP32 por USB (se detecta solo) o tildá «📶 En vez de USB, grabar por el WiFi de la casa» y elegí el ESP32.")
-                return
-            actual = self._nombre_ap()
-            donde = f"por cable USB ({self.var_puerto.get().strip()})"
+        if not self.var_puerto.get().strip():
+            messagebox.showerror("Renombrar", "Conectá el ESP32 por USB (se detecta solo).\n\nSi la placa está en línea, no hace falta el cable: usá «✏️ Cambiarle el nombre».")
+            return
+        actual = self._nombre_ap()
+        donde = f"por cable USB ({self.var_puerto.get().strip()})"
         nuevo = simpledialog.askstring(
             "✏️ Renombrar ESP32",
             f"ESP32 actual: «{actual}»  ·  se graba {donde}\n\n"
@@ -7299,10 +7087,8 @@ class App:
             return
         nuevo = self._nombre_ap()
         self.guardar()
-        self.var_host.set("")
         self.escribir(f"✅ Listo: «{viejo}» ahora se llama «{nuevo}». Es la misma placa (mismo identificador): "
                       f"conserva su configuración y en la página aparece con el nombre nuevo.")
-        self.v.after(9000, lambda: self.comprobar_ota(silencioso=True))
 
     def _deshacer_renombrar(self):
         viejo = getattr(self, "_renombrando_de", None)
@@ -7636,8 +7422,6 @@ class App:
         Devuelve True si arranco la tarea."""
         if self.ocupado:
             return False
-        if not directo and not self._confirmar_tiempo_real():
-            return False
         self.guardar()
         if not self.clave_valida():
             return False
@@ -7749,14 +7533,14 @@ class App:
                         self.set_estado("✅ Firmware publicado y orden enviada a la placa")
                     elif ordenar and orden == "sinsoporte":
                         self.escribir(f"⚠️ El firmware quedó publicado, pero «{nombre}» todavía no sabe actualizarse por la nube (o está sin conexión). "
-                                      "Hay que grabarla UNA vez por cable o por WiFi; después se actualiza sola desde acá.")
+                                      "Hay que grabarla UNA vez por cable USB; después se actualiza sola desde acá.")
                         self.set_estado("⚠️ Publicado, pero la placa no recibió la orden")
                     elif ordenar and orden == "sinplaca":
                         self.escribir(f"⚠️ El firmware quedó publicado, pero la nube todavía no conoce la placa «{nombre}» (nunca se conectó). "
-                                      "Grabala una vez por cable o WiFi.")
+                                      "Grabala una vez por cable USB.")
                         self.set_estado("⚠️ Publicado, pero la placa no está registrada")
                     else:
-                        self.escribir("👉 Ahora abrí la página, elegí la placa y tocá «⬆️ Actualizar placa». (La placa debe tener ya el programa nuevo, grabado una vez por cable o WiFi.)")
+                        self.escribir("👉 Ahora abrí la página, elegí la placa y tocá «⬆️ Actualizar placa». (La placa debe tener ya el programa nuevo, grabado una vez por cable USB.)")
                         self.set_estado("✅ Firmware publicado en la nube")
                 elif "no autorizado" in bajo:
                     self.escribir("❌ El script rechazó la contraseña. ¿La contraseña web coincide con la que se subió con «HACER TODO»?")
