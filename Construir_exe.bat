@@ -17,8 +17,9 @@ echo Usando: %PYX%
 set ICONO=
 if exist "icono.ico" set ICONO=--icon icono.ico
 %PYX% -m PyInstaller --onefile --noconsole --noupx --clean %ICONO% --name Subir_a_Apps_Script Subir_a_Apps_Script.pyw || goto :error
+copy /y "dist\Subir_a_Apps_Script.exe" "Subir_a_Apps_Script.exe" >nul || echo No pude copiar el .exe a esta carpeta: cerra el programa y repeti.
 echo.
-echo Listo: %~dp0dist\Subir_a_Apps_Script.exe
+echo Listo: %~dp0Subir_a_Apps_Script.exe
 pause
 exit /b 0
 :error

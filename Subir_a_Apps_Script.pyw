@@ -1509,11 +1509,23 @@ URL_CLI = "https://downloads.arduino.cc/arduino-cli/arduino-cli_latest_Windows_6
 LIBRERIAS = ["LiquidCrystal I2C", "PubSubClient"]
 NUCLEO_PROBADO = "3.3.12"       # version del soporte ESP32 con la que se probo el sketch
 
+
+def carpeta_del_exe(dir_exe):
+    """Dónde están las cosas del programa cuando corre como .exe. Si al lado del .exe ya hay una carpeta de LUMIO armada
+    (la de siempre o la del pendrive) se usa esa; si no, todo va dentro de UNA carpeta «Luces_ESP32» junto al .exe, así
+    no quedan archivos sueltos en el escritorio ni donde lo pongas."""
+    armada = lambda d: os.path.isfile(os.path.join(d, "config_subir_script.json")) or os.path.isdir(os.path.join(d, "Dependencias_Ofline"))
+    propia = os.path.join(dir_exe, "Luces_ESP32")
+    if os.path.basename(dir_exe).lower() == "luces_esp32" or armada(dir_exe):
+        return dir_exe
+    if not armada(propia) and os.path.basename(dir_exe).lower() == "dist" and armada(os.path.dirname(dir_exe)):
+        return os.path.dirname(dir_exe)           # recién creado con Construir_exe.bat
+    return propia
+
+
 if getattr(sys, "frozen", False):
-    # Como .exe: todo (configuración, dependencias, proyectos y registro) va dentro de UNA carpeta «Luces_ESP32»
-    # junto al .exe, así no quedan archivos sueltos en el escritorio ni donde lo pongas.
     _dir_exe = os.path.dirname(os.path.abspath(sys.executable))
-    DIR_APP = _dir_exe if os.path.basename(_dir_exe).lower() == "luces_esp32" else os.path.join(_dir_exe, "Luces_ESP32")
+    DIR_APP = carpeta_del_exe(_dir_exe)
     try:
         os.makedirs(DIR_APP, exist_ok=True)
     except OSError:
@@ -1623,7 +1635,7 @@ CHIP_USB_NATIVO = {"esp32s2", "esp32s3", "esp32c3", "esp32c6"}
 
 
 def archivo_boards_txt():
-    base = os.path.join(DEPS_ARDUINO, "data", "packages", "esp32", "hardware", "esp32")
+    base = os.path.join(base_arduino(), "data", "packages", "esp32", "hardware", "esp32")
     try:
         for v in sorted(os.listdir(base), reverse=True):
             p = os.path.join(base, v, "boards.txt")
@@ -1724,7 +1736,7 @@ NOMBRES_RAPIDOS_E = [""] + [f"E{i}" for i in range(1, 17)]
 
 CONFIG_DEFECTO = {
     "placas_extra": {},
-    "carpeta": r"C:\Users\Gustavo\Desktop\Todo lo Mio\Proyectos Python 2026\luces_esp32_google_lcd",
+    "carpeta": DIR_APP,
     "script_id": "",
     "deployment_id": "",
     "clave": "",
@@ -1792,6 +1804,12 @@ DEPS_CLI = os.path.join(DEPS, "arduino-cli")
 DEPS_ARDUINO = os.path.join(DEPS, "arduino")
 AVISOS_DEPS = []                 # avisos para mostrar en el registro cuando abre el programa
 _ARDUINO_ENV_LISTO = [False]
+_BASE_ARDUINO = [None]
+
+
+def base_arduino():
+    """Carpeta real de los datos de arduino-cli (Dependencias_Ofline\\arduino, o la corta mientras el programa está abierto)."""
+    return _BASE_ARDUINO[0] or DEPS_ARDUINO
 
 
 def node_en_deps():
@@ -1826,20 +1844,31 @@ def _ruta_corta(base):
     de datos (o una carpeta padre) es un acceso directo tipo junction. Por eso, si la ruta es larga, los datos REALES viven
     en una carpeta corta (por ejemplo C:\\ESP32_ab12cd) y Dependencias_Ofline\\arduino queda como acceso que apunta a ella
     (se ve y se usa igual desde el programa)."""
-    if os.name != "nt" or len(base) <= 60:
+    if os.name != "nt":
         return base
+    if _es_junction(base):
+        real = os.path.realpath(base)
+        if os.path.isdir(os.path.join(real, "data")):   # quedó afuera la última vez (se cortó la luz, se cerró mal...)
+            return real
+    if len(base) <= 60:
+        return base
+    unidad, resto = os.path.splitdrive(os.path.abspath(base))
+    if not re.fullmatch(r"[A-Za-z]:", unidad):          # carpeta de red: no hay dónde poner una carpeta corta
+        return base
+    corto = ""
     try:
-        import hashlib
-        h = hashlib.md5(os.path.normcase(os.path.abspath(base)).encode("utf-8")).hexdigest()[:6]
-        corto = os.path.join(os.environ.get("SystemDrive", "C:") + os.sep, "ESP32_" + h)
+        # Siempre en el MISMO disco: en un pendrive, sacar 5 GB a la PC tardaría muchísimo y lo dejaría vacío.
+        # Fuera del disco de Windows la letra no cuenta, porque cambia de una PC a otra.
+        propio = unidad.lower() == os.environ.get("SystemDrive", "C:").lower()
+        h = hashlib.md5(os.path.normcase(os.path.abspath(base) if propio else resto).encode("utf-8")).hexdigest()[:6]
+        corto = os.path.join(unidad + os.sep, "ESP32_" + h)
         if _es_junction(corto):                       # esquema viejo (corto -> largo): no sirve, se invierte
             _quitar_enlace(corto)
+        if os.path.isdir(corto) and os.path.isdir(base) and not _es_junction(base) and not any(fs for _, _, fs in os.walk(base)):
+            shutil.rmtree(base, ignore_errors=True)   # acá hay solo carpetas vacías: los datos están en la corta
         if not os.path.lexists(corto):
             if os.path.isdir(base) and not _es_junction(base):
-                try:
-                    os.rename(base, corto)            # mismo disco: instantáneo
-                except OSError:
-                    shutil.move(base, corto)
+                os.rename(base, corto)                # mismo disco: instantáneo
             else:
                 os.makedirs(corto, exist_ok=True)
         for sub in ("data", "downloads", "user"):
@@ -1854,6 +1883,8 @@ def _ruta_corta(base):
             return corto
     except Exception as e:
         AVISOS_DEPS.append(f"⚠️ No pude preparar la carpeta corta para el ESP32: {e}")
+        if corto and not os.path.lexists(base) and os.path.isdir(os.path.join(corto, "data")):
+            return corto                              # ya se había mudado: los datos están ahí
     AVISOS_DEPS.append("⚠️ La carpeta del programa tiene una ruta muy larga y no pude crear un acceso corto: si la compilación "
                        "falla por «path too long», mové el programa a una carpeta con ruta corta (por ejemplo C:\\Luces).")
     return base
@@ -1880,7 +1911,7 @@ def preparar_entorno_deps():
                         os.unlink(pk)
                     except OSError:
                         pass
-            base = _ruta_corta(DEPS_ARDUINO)
+            base = _BASE_ARDUINO[0] = _ruta_corta(DEPS_ARDUINO)
             os.environ["ARDUINO_DIRECTORIES_DATA"] = os.path.join(base, "data")
             os.environ["ARDUINO_DIRECTORIES_DOWNLOADS"] = os.path.join(base, "downloads")
             os.environ["ARDUINO_DIRECTORIES_USER"] = os.path.join(base, "user")
@@ -1897,13 +1928,14 @@ def devolver_arduino_a_la_carpeta():
     se traen de vuelta adentro de Dependencias_Ofline. Así la carpeta del programa queda completa y se puede copiar a otra
     PC (la próxima vez que se abra, si la ruta es larga, se vuelven a sacar solos)."""
     try:
-        base = DEPS_ARDUINO
-        if os.name != "nt" or not os.path.lexists(base) or not _es_junction(base):
+        base, real = DEPS_ARDUINO, base_arduino()
+        if os.name != "nt" or not os.path.isdir(os.path.join(real, "data")) or \
+                os.path.normcase(real) == os.path.normcase(os.path.abspath(base)):
             return
-        real = os.path.realpath(base)
-        if not os.path.isdir(os.path.join(real, "data")) or os.path.normcase(real) == os.path.normcase(os.path.abspath(base)):
+        if _es_junction(base):
+            _quitar_enlace(base)
+        if os.path.lexists(base):                 # (los pendrives FAT/exFAT no admiten accesos: ahí no hay nada que quitar)
             return
-        _quitar_enlace(base)
         try:
             os.rename(real, base)                 # mismo disco: instantáneo
         except OSError:                           # algo la está usando: queda como estaba (con el acceso)
@@ -2718,6 +2750,134 @@ def librerias_protegidas(cfg):
     return out
 
 
+def config_guardada():
+    """La configuración tal como está en el archivo, sin ponerla en marcha."""
+    try:
+        with open(RUTA_CONFIG, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def librerias_faltantes(cfg):
+    """Las que hacen falta (LUMIO, sensores de todas tus placas y las que instalaste vos) y no están en la carpeta."""
+    igual = lambda n: re.sub(r"[_\-\s]+", " ", n).lower()
+    hay = {igual(n) for n in librerias_instaladas()}
+    try:
+        hay |= {igual(n) for n in os.listdir(carpeta_libs())}
+    except OSError:
+        pass
+    todas = list(librerias_protegidas(cfg)) + list(cfg.get("librerias_extra") or [])
+    return [n for n in dict.fromkeys(todas) if igual(n) not in hay]
+
+
+def zips_por_restaurar(cfg):
+    """Librerías que vinieron de un ZIP: el ZIP está guardado, pero falta la librería."""
+    return [z for z in cfg.get("librerias_zip") or [] if os.path.isfile(os.path.join(DEPS_ZIPS, z.get("zip", "")))
+            and not os.path.isdir(os.path.join(carpeta_libs(), z.get("nombre", "?").replace(" ", "_")))]
+
+
+# ---------- llevar LUMIO en un pendrive ----------
+def ruta_larga(p):
+    """Windows corta las rutas a 260 letras, y el soporte ESP32 tiene miles de archivos más largos: con este prefijo entran."""
+    p = os.path.abspath(p)
+    return "\\\\?\\" + p if os.name == "nt" and not p.startswith("\\\\") else p
+
+
+def exe_para_llevar():
+    """El .exe de esta misma versión (para PCs sin Python), o None si no está hecho o es más viejo que el programa."""
+    if getattr(sys, "frozen", False):
+        return os.path.abspath(sys.executable)
+    yo = os.path.abspath(sys.argv[0])
+    nombre = os.path.splitext(os.path.basename(yo))[0] + ".exe"
+    for e in (os.path.join(DIR_APP, nombre), os.path.join(DIR_APP, "dist", nombre)):
+        try:
+            if os.path.getmtime(e) >= os.path.getmtime(yo):
+                return e
+        except OSError:
+            pass
+    return None
+
+
+def archivos_para_llevar():
+    """[(origen, ruta dentro de la copia, tamaño, fecha)]: todo lo necesario para que ande en otra PC sin internet. No van los
+    instaladores ya usados ni los chips que LUMIO no maneja (C5, H2, P4), que son miles de archivos."""
+    out = []
+
+    def sumar(raiz, dentro, saltar):
+        raiz_l = ruta_larga(raiz)
+        for d, subs, archivos in os.walk(raiz_l):
+            rel = os.path.relpath(d, raiz_l)
+            rel = "" if rel == "." else rel
+            subs[:] = [x for x in subs if not saltar(os.path.join(rel, x).replace("\\", "/"))]
+            for a in archivos:
+                if saltar(os.path.join(rel, a).replace("\\", "/")):
+                    continue
+                try:
+                    st = os.stat(os.path.join(d, a))
+                except OSError:
+                    continue
+                out.append((os.path.join(d, a), os.path.join(dentro, rel, a), st.st_size, st.st_mtime))
+
+    def chip_ajeno(nombre):
+        m = re.fullmatch(r"(esp32[a-z0-9]*)(_es)?-libs", nombre)
+        return bool(m) and m.group(1) not in PERFILES_CHIP
+    exe = exe_para_llevar()
+    sumar(DIR_APP, "", lambda r: r in ("build", "dist", ".git", "Dependencias_Ofline/arduino") or r.endswith("__pycache__")
+          or ("/" not in r and r.lower().endswith((".exe", ".spec"))))
+    sumar(base_arduino(), os.path.join("Dependencias_Ofline", "arduino"),
+          lambda r: r in ("data/tmp", "downloads/packages") or
+          (r.startswith("data/packages/esp32/tools/") and r.count("/") == 4 and chip_ajeno(r.rsplit("/", 1)[1])))
+    if exe:
+        st = os.stat(exe)
+        out.append((exe, os.path.basename(exe), st.st_size, st.st_mtime))
+    return out
+
+
+def copiar_lumio(destino, avance, cancelar):
+    """Copia LUMIO a destino. Si ya había una copia, solo lo que cambió. avance(hechos, total, bytes, bytes_total).
+    Devuelve (copiados, iguales, [errores]); lanza OSError si no hay lugar."""
+    todos = archivos_para_llevar()
+    faltan, iguales = [], 0
+    for x in todos:
+        try:
+            st = os.stat(ruta_larga(os.path.join(destino, x[1])))
+            dif = abs(st.st_mtime - x[3])
+            if st.st_size == x[2] and (dif <= 2 or abs(dif - 3600) <= 2):      # FAT redondea a 2 s y corre 1 h con el horario de verano
+                iguales += 1
+                continue
+        except OSError:
+            pass
+        faltan.append(x)
+    total_b = sum(x[2] for x in faltan)
+    os.makedirs(ruta_larga(destino), exist_ok=True)
+    libre = shutil.disk_usage(destino).free
+    necesita = total_b + len(faltan) * 32768              # cada archivo ocupa un poco más de lo que pesa
+    if necesita > libre:
+        raise OSError(f"no entra: hacen falta {necesita / 1e9:.1f} GB libres y hay {libre / 1e9:.1f} GB")
+    errores, hechos, b = [], 0, 0
+    carpetas = set()
+    for origen, rel, tam, fecha in faltan:
+        if cancelar():
+            break
+        dst = ruta_larga(os.path.join(destino, rel))
+        try:
+            d = os.path.dirname(dst)
+            if d not in carpetas:
+                os.makedirs(d, exist_ok=True)
+                carpetas.add(d)
+            shutil.copyfile(origen, dst)
+            os.utime(dst, (fecha, fecha))
+            hechos += 1
+        except OSError as ex:
+            errores.append(f"{rel}: {ex.strerror or ex}")
+            if len(errores) >= 20:                        # se desconectó o se llenó: no seguir insistiendo
+                break
+        b += tam
+        avance(hechos, len(faltan), b, total_b)
+    return hechos, iguales, errores
+
+
 def versiones_en_codigo(cfg):
     """{librería: versión elegida} de las que usa el «Código propio» de la placa: si cambia la versión, hay que volver a mandarle el programa."""
     inc = (cfg.get("codigo_extra") or {}).get("includes") or ""
@@ -2729,10 +2889,8 @@ def versiones_en_codigo(cfg):
 
 def restaurar_zips(cfg, cli, log=None):
     """Reinstala (sin internet) las librerias que vinieron de un ZIP y faltan en la carpeta de Arduino."""
-    for z in cfg.get("librerias_zip") or []:
-        arch = os.path.join(DEPS_ZIPS, z.get("zip", ""))
-        if not os.path.isfile(arch) or os.path.isdir(os.path.join(carpeta_libs(), z.get("nombre", "?").replace(" ", "_"))):
-            continue
+    for z in zips_por_restaurar(cfg):
+        arch = os.path.join(DEPS_ZIPS, z["zip"])
         os.environ["ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL"] = "true"
         try:
             subprocess.run([cli, "lib", "install", "--zip-path", arch], capture_output=True, timeout=180, creationflags=CREAR_SIN_VENTANA)
@@ -3618,6 +3776,13 @@ class App:
         self.b_nuevo = tk.Button(datos, text="🆕 Crear script NUEVO con ese nombre",
                                  command=self.crear_script_nuevo, bg="#16a085", fg="white", font=("Segoe UI", 8, "bold"))
         self.b_nuevo.pack(fill="x", padx=6, pady=(2, 4))
+        pen = tk.LabelFrame(cgo, text="💾 Llevar LUMIO en un pendrive", bg=BG, font=LF)
+        pen.grid(row=2, column=0, columnspan=2, sticky="new", pady=(6, 0))
+        tk.Button(pen, text="💾 Copiar al pendrive", command=self.llevar_en_pendrive, font=bf, bg="#2c3e50", fg="white"
+                  ).pack(side="left", padx=6, pady=6)
+        tk.Label(pen, text="Copia el programa con tus placas, claves y todo lo descargado, para usarlo en otra PC sin volver a bajarlo. "
+                           "Usá este botón y no copiar y pegar: Windows no puede copiar algunos archivos del ESP32.",
+                 bg=BG, fg=GRIS, font=("Segoe UI", 8), wraplength=620, justify="left").pack(side="left", padx=6)
 
         # ---------- placa activa y sus pines ----------
         self._perfil_activo = None
@@ -3687,7 +3852,10 @@ class App:
         # quedó en otro lado (por ejemplo el escritorio de cuando el programa estaba ahí), se corrige.
         actual = os.path.normcase(os.path.dirname(os.path.normpath(self.var_carpeta.get().strip() or "x")))
         if self.var_nombre.get().strip() and actual != os.path.normcase(os.path.normpath(DIR_APP)):
+            antes = self._carpeta_firma()
             nombre_a_carpeta()
+            if os.path.basename(os.path.normpath(antes.replace("\\", "/"))) == os.path.basename(self.var_carpeta.get()):
+                self.cfg["carpeta_firma"] = [self.var_carpeta.get().strip(), antes]
         # Configuracion que ya tiene script y publicacion pero no anotó el nombre del script creado (copiada o de
         # una version anterior): se toma el nombre actual, asi «Crear script NUEVO» no queda activo sin motivo.
         h0 = self.cfg.setdefault("hechos", {})
@@ -4021,11 +4189,17 @@ class App:
                 p["v"] = max(p["v"], base + peso * pc / 100.0)
 
     # ---------- estado de los pasos (se deshabilitan los ya hechos) ----------
+    def _carpeta_firma(self):
+        """La carpeta donde se armó el proyecto. Si LUMIO se llevó a otra carpeta o a otra PC, no cuenta como un cambio en la placa."""
+        c = self.var_carpeta.get().strip()
+        ahora, antes = (self.cfg.get("carpeta_firma") or ["", ""])[:2]
+        return antes if c == ahora else c
+
     def firma(self, tipo):
         c = self.cfg
         datos = [json.dumps(c.get("pines"), sort_keys=True), str(c.get("rele_bajo")), str(c.get("placa")),
                  self.var_clave.get(), self.var_ssid.get(), self.var_wpass.get(),
-                 self.var_apssid.get(), self.var_appass.get(), self.var_carpeta.get().strip(), str(True),     # tiempo real: siempre encendido
+                 self.var_apssid.get(), self.var_appass.get(), self._carpeta_firma(), str(True),     # tiempo real: siempre encendido
                  json.dumps([c.get("sensores"), c.get("reglas"), c.get("codigo_extra")], sort_keys=True)]
         if tipo == "ino":
             datos.append(self.var_deploy.get().strip())
@@ -4770,6 +4944,87 @@ class App:
         for ms in (20000, 60000, 120000):
             self.v.after(ms, self.verificar_api)
 
+    def llevar_en_pendrive(self):
+        """Copia LUMIO completo a la carpeta elegida, con avance. Si ya había una copia, la pone al día."""
+        if self.ocupado:
+            messagebox.showinfo("Pendrive", "Esperá a que termine lo que está haciendo el programa.", parent=self.v)
+            return
+        elegida = filedialog.askdirectory(parent=self.v, title="Elegí el pendrive")
+        if not elegida:
+            return
+        elegida = os.path.abspath(elegida)
+        ya = os.path.isfile(os.path.join(elegida, "config_subir_script.json"))
+        dest = elegida if ya or os.path.basename(elegida).upper() == "LUMIO" else os.path.join(elegida, "LUMIO")
+        norm = lambda p: os.path.normcase(os.path.realpath(p)) + os.sep
+        if any(norm(dest).startswith(norm(x)) or norm(x).startswith(norm(dest)) for x in (DIR_APP, base_arduino())):
+            messagebox.showerror("Pendrive", "Esa carpeta es la del programa que estás usando. Elegí el pendrive.", parent=self.v)
+            return
+        if os.path.isfile(os.path.join(dest, "config_subir_script.json")) and not messagebox.askyesno(
+                "Ya hay una copia", f"En {dest} ya hay un LUMIO.\n\nSe actualiza solo lo que cambió, y las placas y claves guardadas ahí "
+                "se reemplazan por las de esta PC. ¿Seguir?", parent=self.v):
+            return
+        self.guardar()
+        BG = "#f8f9fa"
+        w = tk.Toplevel(self.v)
+        w.withdraw()
+        w.title("💾 Copiar LUMIO")
+        w.configure(bg=BG)
+        w.resizable(False, False)
+        w.transient(self.v)
+        tk.Label(w, text=f"Copiando a {dest}", bg=BG, fg="#2c3e50", font=("Segoe UI", 11, "bold"), wraplength=440, justify="left"
+                 ).pack(padx=16, pady=(14, 4), anchor="w")
+        lbl = tk.Label(w, text="🔍 Viendo qué hay que copiar...", bg=BG, fg="#2c3e50", font=("Segoe UI", 9), wraplength=440, justify="left")
+        lbl.pack(padx=16, anchor="w")
+        barra = ttk.Progressbar(w, length=440, maximum=1000)
+        barra.pack(padx=16, pady=8)
+        est = {"parar": False, "fin": False, "ult": 0.0}
+
+        def boton():
+            if est["fin"]:
+                w.destroy()
+            else:
+                est["parar"] = True
+                b.config(text="Cancelando...", state="disabled")
+        b = tk.Button(w, text="Cancelar", command=boton, width=14)
+        b.pack(pady=(0, 14))
+        w.protocol("WM_DELETE_WINDOW", boton)
+
+        def avance(hechos, total, by, by_total):
+            if time.time() - est["ult"] < 0.3 and hechos < total:
+                return
+            est["ult"] = time.time()
+            self.ui(lambda: (barra.config(value=1000 * by / max(1, by_total)), lbl.config(
+                text=f"{hechos} de {total} archivos · {by / 1e9:.1f} de {by_total / 1e9:.1f} GB")))
+
+        def tarea():
+            exe = exe_para_llevar()
+            try:
+                n, iguales, errores = copiar_lumio(dest, avance, lambda: est["parar"])
+                if errores:
+                    self.escribir("⚠️ No se copiaron al pendrive:\n" + "\n".join(errores))
+                    t, c = f"❌ La copia quedó incompleta: {errores[0]}. Revisá el pendrive y repetí: sigue desde donde quedó.", "#c0392b"
+                elif est["parar"]:
+                    t, c = "Copia cancelada. Si la repetís, sigue desde donde quedó.", "#c0392b"
+                else:
+                    t = f"✅ Listo: {n} archivos copiados" + (f" y {iguales} que ya estaban" if iguales else "") + ". Expulsá el pendrive antes de sacarlo.\n\n"
+                    t += (f"En la otra PC abrí {os.path.basename(exe)}." if exe else
+                          "⚠ No va el .exe, porque falta o es de una versión anterior: la otra PC necesita Python. "
+                          "Para que no lo necesite, ejecutá Construir_exe.bat y repetí la copia.")
+                    t += "\n\nLa primera vez, en la otra PC conectá tu cuenta de Google. La copia lleva tus claves de WiFi: cuidala."
+                    c = "#27ae60" if exe else "#b9770e"
+            except Exception as ex:
+                t, c = f"❌ No se pudo copiar: {ex}", "#c0392b"
+
+            def cierre():
+                est["fin"] = True
+                if w.winfo_exists():
+                    lbl.config(text=t, fg=c)
+                    b.config(text="Cerrar", state="normal")
+            self.ui(cierre)
+        self._centrar_sobre(w, self.v)
+        w.grab_set()
+        threading.Thread(target=tarea, daemon=True).start()
+
     def ofrecer_api(self, texto):
         """Si el error es por la API de Apps Script desactivada, ofrece abrir la pagina para activarla."""
         if "enabled the Apps Script API" in (texto or "") or "Apps Script API" in (texto or ""):
@@ -4944,6 +5199,7 @@ class App:
                     "librerias_zip": self.cfg.get("librerias_zip") or [],
                     "librerias_ver": self.cfg.get("librerias_ver") or {},
                     "placas_extra": self.cfg.get("placas_extra") or {},
+                    "carpeta_firma": self.cfg.get("carpeta_firma") or [],
                     "heladera": self.cfg.get("heladera") or {},
                     "led_migrado": True,
                     "ventana": self.cfg.get("ventana") or {},
@@ -9497,12 +9753,12 @@ def descargar_cli_simple():
 
 def _soporte_esp32_en_carpeta():
     """True si el soporte ESP32 ya está en Dependencias_Ofline\\arduino\\data (se mira la carpeta, es instantáneo)."""
-    base = os.path.join(DEPS_ARDUINO, "data", "packages", "esp32", "hardware", "esp32")
+    base = os.path.join(base_arduino(), "data", "packages", "esp32", "hardware", "esp32")
     try:
         for v in os.listdir(base):
             d = os.path.join(base, v)
             if os.path.isfile(os.path.join(d, "boards.txt")) and os.path.isfile(os.path.join(d, "platform.txt")):
-                herr = os.path.join(DEPS_ARDUINO, "data", "packages", "esp32", "tools")
+                herr = os.path.join(base_arduino(), "data", "packages", "esp32", "tools")
                 return os.path.isdir(herr)
     except OSError:
         pass
@@ -9510,12 +9766,8 @@ def _soporte_esp32_en_carpeta():
 
 
 def _libs_en_carpeta():
-    base = os.path.join(DEPS_ARDUINO, "user", "libraries")
-    try:
-        hay = {n.lower().replace("_", " ").replace("-", " ") for n in os.listdir(base)}
-    except OSError:
-        return False
-    return all(l.lower().replace("_", " ").replace("-", " ") in hay for l in LIBRERIAS)
+    cfg = config_guardada()
+    return not librerias_faltantes(cfg) and not zips_por_restaurar(cfg)
 
 
 def estado_arduino(cli):
@@ -9523,17 +9775,11 @@ def estado_arduino(cli):
     internet). Solo si no se ve nada se consulta al arduino-cli como respaldo (leyendo únicamente su salida normal)."""
     core = _soporte_esp32_en_carpeta()
     libs = _libs_en_carpeta()
-    if cli and not (core and libs):
+    if cli and not core:
         try:
-            if not core:
-                r = subprocess.run([cli, "core", "list", "--format", "json"], capture_output=True, text=True, timeout=30,
-                                   creationflags=CREAR_SIN_VENTANA)
-                core = bool(version_nucleo(r.stdout or ""))
-            if not libs:
-                r = subprocess.run([cli, "lib", "list", "--format", "json"], capture_output=True, text=True, timeout=30,
-                                   creationflags=CREAR_SIN_VENTANA)
-                txt = (r.stdout or "").lower()
-                libs = all(lib.lower() in txt for lib in LIBRERIAS)
+            r = subprocess.run([cli, "core", "list", "--format", "json"], capture_output=True, text=True, timeout=30,
+                               creationflags=CREAR_SIN_VENTANA)
+            core = bool(version_nucleo(r.stdout or ""))
         except Exception:
             pass
     return core, libs
@@ -9553,8 +9799,11 @@ def descargar_arduino_simple(cli, core_ok, libs_ok, estado=None):
                            capture_output=True, creationflags=CREAR_SIN_VENTANA)
         if not libs_ok:
             decir("libs")
-            for lib in LIBRERIAS:
-                subprocess.run([cli, "lib", "install", lib], capture_output=True, timeout=300, creationflags=CREAR_SIN_VENTANA)
+            cfg = config_guardada()
+            restaurar_zips(cfg, cli)
+            for lib in librerias_faltantes(cfg):
+                ver = (cfg.get("librerias_ver") or {}).get(lib)          # la versión que habías elegido
+                subprocess.run([cli, "lib", "install", f"{lib}@{ver}" if ver else lib], capture_output=True, timeout=300, creationflags=CREAR_SIN_VENTANA)
     except Exception:
         pass
 
@@ -9695,10 +9944,14 @@ class VentanaVerificacion:
         self._ui(self.barra, value=(idx / total) * 100)
         core_ok, libs_ok = estado_arduino(cli)
         self._core_ok, self._libs_ok = core_ok, libs_ok
-        self._ui(self.lbl_core, text="✅ Instalado" if core_ok else ("❌ Falta (se baja una vez)" if cli else "⏳ Pendiente"))
+        self._ui(self.lbl_core, text=("✅ En Dependencias_Ofline" if _soporte_esp32_en_carpeta() else "✅ Instalado en la PC") if core_ok else ("❌ Falta (se baja una vez)" if cli else "⏳ Pendiente"))
         idx += 1
         self._ui(self.barra, value=(idx / total) * 100)
-        self._ui(self.lbl_libs, text="✅ Instaladas" if libs_ok else ("❌ Faltan (se bajan una vez)" if cli else "⏳ Pendiente"))
+        if not libs_ok:
+            cfg = config_guardada()
+            f_ = librerias_faltantes(cfg) + [z.get("nombre", "") for z in zips_por_restaurar(cfg)]
+            f_ = ", ".join(f_[:2]) + (f" y {len(f_) - 2} más" if len(f_) > 2 else "")
+        self._ui(self.lbl_libs, text="✅ En Dependencias_Ofline" if libs_ok else (f"❌ Falta: {f_}" if cli else "⏳ Pendiente"))
         idx += 1
         self._ui(self.barra, value=(idx / total) * 100)
         todo = bool(node and clasp and cli)
